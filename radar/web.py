@@ -1,4 +1,4 @@
-"""Publish the authenticated research site from an existing full offline snapshot."""
+"""Publish the research site from an existing full offline snapshot."""
 import hashlib
 import json
 import os

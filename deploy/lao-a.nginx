@@ -1,13 +1,10 @@
 # Include inside the TLS server block.
 location = /lao-a { return 302 /lao-a/; }
 location ^~ /lao-a/ {
-    auth_basic "Lao A";
-    auth_basic_user_file /etc/nginx/lao-a.htpasswd;
+    auth_basic off;
     root /var/www;
     index live.html;
     location ^~ /lao-a/api/ {
-        auth_basic "Lao A";
-        auth_basic_user_file /etc/nginx/lao-a.htpasswd;
         limit_except GET POST { deny all; }
         client_max_body_size 1k;
         proxy_set_header Authorization "";
@@ -32,7 +29,6 @@ location ^~ /lao-a/ {
     gzip_types text/css application/javascript text/csv application/json;
     gzip_vary on;
     gzip_comp_level 5;
-    # The enclosing location keeps authentication on CSS and JS too.
     location ~ ^/lao-a/(?:echarts\.min\.js|lucide\.min\.js|live\.(?:css|js))$ {
         limit_except GET { deny all; }
         add_header Cache-Control "private, max-age=86400";

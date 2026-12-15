@@ -298,7 +298,7 @@ async function sync(manual=false){
    if(!r.ok)throw Error(String(r.status))
    render(await r.json())
  }catch(e){
-   $('errors').textContent='同步失败，显示上一次成功读取的数据。请检查网络和登录状态。'
+   $('errors').textContent='同步失败，显示上一次成功读取的数据。请检查网络连接后重试。'
    console.error(e)
  }finally{
    loading=false
