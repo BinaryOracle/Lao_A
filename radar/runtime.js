@@ -15,6 +15,10 @@ function method(){
 function render(){
  charts.forEach(c=>c.dispose());charts=[]
  $('nav').innerHTML=navOrder.map(i=>'<button onclick="move('+i+')" class="'+(tab===i?'on':'')+'">'+tabs[i]+'</button>').join('')
+ const current=$('nav').querySelector('.on')
+ current.setAttribute('aria-current','page')
+ if(current.offsetLeft+current.offsetWidth>$('nav').scrollLeft+$('nav').clientWidth||current.offsetLeft<$('nav').scrollLeft)
+   $('nav').scrollLeft=current.offsetLeft-18
  $('stamp').textContent=dates[L]+' '+B.tm+' '+(B.partial?'盘中快照':'收盘快照')
  $('foot').textContent='北京时间 · 快照不自动更新 · 涨跌停与连板为筛选样本估算 · 仅供复盘研究'
  ;[home,group,dist,minutes,method,earnings,historyPage,ladder,research][tab]()

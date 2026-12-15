@@ -1,0 +1,55 @@
+body{background:#f3f6f6;color:#192f35;font-variant-numeric:tabular-nums}
+main,.wide{width:min(94%,1340px);max-width:none;padding:0}
+header{background:#113637}
+header .wide{min-height:62px;display:flex;align-items:center;flex-wrap:wrap;gap:40px;justify-content:flex-start;padding:0}
+header a.brand{font-size:19px;color:white;gap:7px;text-decoration:none}
+header .brand svg{color:#87e3be}
+header .siteLinks{display:flex;gap:28px}
+.siteLinks a{display:flex;align-items:center;height:62px;font-size:14px;color:#c4d9d5;border-bottom:3px solid transparent;padding-top:3px;text-decoration:none}
+.siteLinks a[aria-current],.siteLinks a:hover{border-color:#84e2be;color:white}
+header small#stamp{margin-left:auto;color:#bfd7d2;font-size:12px}
+.researchNav{background:white;border-bottom:1px solid #dde7e4;position:sticky;top:0;z-index:30}
+#nav{width:min(94%,1340px);margin:auto;display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:25px;scrollbar-width:thin}
+#nav button{font-weight:500;height:48px;color:#4d6669;padding:1px 2px 0;flex-shrink:0;background:transparent;border-radius:0;border-bottom:3px solid transparent}
+#nav button.on,#nav button:hover{color:#0d665a;border-color:#0d665a;background:transparent}
+:focus-visible{outline:3px solid #54ab9c;outline-offset:2px}
+#main>.title{margin:22px 0 16px}
+h1{font-size:25px}
+h2{letter-spacing:.1px}
+#main>section,#main>.intro,#main>.brief,#main>.metrics,#main>.split,#main>.text,#main>.grid2{padding:19px 22px;border:1px solid #dfe8e5;background:white;border-radius:14px;margin:0 0 16px;box-shadow:0 2px 5px #12322f03}
+#main>.text{margin:20px auto;line-height:1.85}
+#main>.text p{font-size:14px;color:#425c61}
+#main>.text h2{color:#0d665a;margin-top:22px}
+.tools button,.tools select{border-radius:7px;padding:6px 10px}
+.tools button.icon{padding:7px}
+.choices{gap:4px}
+.choices button{border-radius:6px;min-height:31px}
+button.on{background:#0d665a;border-color:#0d665a}
+button:hover{cursor:pointer}
+#main .scroll{border-radius:7px}
+th{background:#eef4f2}
+#main tr:hover td{background-color:#f3faf7}
+#main .call{border-radius:0 8px 8px 0;background:#eef7f3}
+#main .chart,#main .flowchart{max-width:100%}
+#main,#main>*{min-width:0}
+@media(max-width:900px){
+ #nav{gap:18px}
+ #nav button{font-size:13px;height:43px}
+ header .wide{gap:16px}
+ #main>.intro,#main>.brief,#main>.metrics,#main>.split,#main>section,#main>.text,#main>.grid2{padding:14px}
+}
+@media(max-width:600px){
+ header .wide{justify-content:space-between;gap:0 8px;padding:6px 0 9px}
+ header a.brand{font-size:16px}
+ header .siteLinks{gap:15px}
+ .siteLinks a{height:39px;font-size:13px}
+ header small#stamp{margin:4px 0 0;width:100%;font-size:11px}
+ #main>.title{margin:15px 0 11px}
+ #main .tools{margin-left:0}
+ #main h1{font-size:20px}
+ #main .tools button,#main .tools select{padding-inline:7px}
+ #main>.intro,#main>.brief,#main>.metrics,#main>.split,#main>section,#main>.text,#main>.grid2{padding:12px;margin-bottom:11px}
+ #main .scroll table:not(.calendar) td:first-child{position:sticky;left:0;background:white;z-index:1}
+ #main .scroll{max-width:100%}
+}
+@media print{header,.researchNav{display:none}#main>section{break-inside:avoid}}

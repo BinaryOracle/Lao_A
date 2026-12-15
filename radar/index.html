@@ -23,8 +23,10 @@ td button{padding:0 3px;background:none;color:#21577c;border:none;min-height:20p
 /*CYCLE_STYLE*/
 </style>
 <script>/*ECHARTS*/</script><script>/*ICONS*/</script></head>
-<body><header><div class="wide"><a href="live.html" style="color:#a2e4c9">短线盘面</a><div class="brand"><i data-lucide="chart-no-axes-combined"></i>A 股周期复盘</div><nav id="nav"></nav><small id="stamp"></small></div></header>
-<main><div id="main"></div><footer class="note" id="foot"></footer></main>
+<body><header><div class="wide">
+<a class="brand" href="live.html"><svg viewBox="0 0 36 32" width="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A</a>
+<div class="siteLinks"><a href="live.html">短线盘面</a><a href="龙虎榜.html">龙虎榜</a><a aria-current="page" href="#main">历史研究</a></div>
+<small id="stamp"></small></div></header><div class="researchNav"><nav id="nav" aria-label="研究视图"></nav></div><main><div id="main"></div><footer class="note" id="foot"></footer></main>
 <script>
 const B=/*DATA*/,D=B.days,L=D.length-1,dates=D.map(x=>x[0]),keys=Object.keys(B.ts),$=s=>document.getElementById(s),name=s=>B.names[s]||s,fmt=(x,d=1)=>x==null?'—':x.toFixed(d),sig=(x,d=2)=>x==null?'—':(x>0?'+':'')+fmt(x,d),pct=x=>x==null?'—':sig(x)+'%',col=x=>x>0?'up':x<0?'dn':'',paint=x=>'<b class="'+col(x)+'">'+pct(x)+'</b>',avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,med=a=>{let v=a.filter(x=>x!=null).sort((a,b)=>a-b);return v.length?avg([v[(v.length-1)>>1],v[v.length>>1]]):null},num=x=>x.toLocaleString('zh-CN'),icon=k=>'<i data-lucide="'+k+'"></i>'
 let tab=0,day=L,win=20,theme=keys[0],order=0,year=dates[L].slice(0,4),cut=20,charts=[],segment=0,zoom=0

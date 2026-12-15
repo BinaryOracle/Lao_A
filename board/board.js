@@ -170,7 +170,7 @@ function panel(){
   arr=groupSeats(days,theme,query).filter(g=>scope==='全部类别'||g.cat===scope||scope==='跨股营业部'&&[hot,'其他营业部'].includes(g.cat)&&g.codes.size>1)
   arr.forEach(g=>{g.net=net(g.items);g.count=g.codes.size})
   head=['席位 / 标签','上榜天数',...nums,'涉及股票']
-  context=periodText+' · 点击席位看逐日买卖，点击股票列表展开。'
+  context=periodText+' · 点席位查买卖，点股票列表展开'
   render=seatRow
  }else{
   const themes=new Map()
@@ -257,6 +257,13 @@ document.addEventListener('click',e=>{
 })
 const params=new URLSearchParams(location.search)
 if(params.get('tab')==='seats')tab='seats'
-resetFilters();draw()
+resetFilters()
 const requested=params.get('code')
+if(params.get('q'))$('query').value=params.get('q')
+draw()
+if(requested&&/^\d{6}$/.test(requested)&&!D[idx].stocks[requested]){
+ const at=D.findLastIndex(d=>d.stocks[requested])
+ if(at>=0)stock(requested,at)
+ else dialog(requested,'<p>最近可见的龙虎榜观察池中没有这只股票的记录。</p>')
+}
 if(requested&&/^\d{6}$/.test(requested)&&D[idx].stocks[requested])stock(requested)

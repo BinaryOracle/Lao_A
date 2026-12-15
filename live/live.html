@@ -5,27 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#113637">
 <title>老 A · 短线盘面</title>
-<link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="live.css?v=2">
 <script defer src="echarts.min.js"></script>
-<script defer src="live.js"></script>
+<script defer src="live.js?v=2"></script>
 </head>
 <body>
 <header><div class="wrap line">
-<div class="brand"><svg viewBox="0 0 36 32" width="32" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A <span>短线盘面</span></div>
-<nav><a href="#overview">盘面</a><a href="#sector">板块</a><a href="#risk">接力</a><a href="#ai">研判</a><a href="#flow">席位</a><a href="#news">消息</a></nav>
-<div class="links"><a href="龙虎榜.html">龙虎榜 ↗</a><a href="A股情绪与板块周期.html">历史研究 ↗</a></div>
-</div></header>
-<main class="wrap">
+<a class="brand" href="live.html"><svg viewBox="0 0 36 32" width="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A</a>
+<nav aria-label="站点"><a aria-current="page" href="#overview">短线盘面</a><a href="龙虎榜.html">龙虎榜</a><a href="A股情绪与板块周期.html">历史研究</a></nav>
+<span id="session"></span></div></header>
+<div class="subnav"><div class="wrap"><nav aria-label="盘面导航"><a href="#overview" class="current">市场总览</a><a href="#sector">板块周期</a><a href="#risk">接力风险</a><a href="#ai">AI 研判</a><a href="#flow">席位资金</a><a href="#news">消息催化</a></nav>
+<button id="lookup" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索股票或板块 <kbd>/</kbd></button></div></div>
+<dialog id="finder" aria-label="搜索股票或板块">
+<form method="dialog" class="line"><input id="term" type="search" autocomplete="off" placeholder="输入股票名称、代码或板块" aria-label="搜索名称或代码"><button type="button" id="closeFinder">关闭</button></form><div id="matches"></div>
+</dialog><main class="wrap">
 <div class="line top" id="overview"><div><small id="stamp">正在连接行情服务…</small><h1 id="title">市场情绪</h1></div>
-<div class="actions"><button id="read">同步看板</button><button class="primary" id="review" disabled>刷新并深度研判</button></div></div>
+<div class="actions"><button id="read">同步看板</button><button class="primary" id="review" title="重新采集行情并调用模型" disabled>刷新并深度研判</button></div></div>
 <div role="status" id="progress"></div><div role="alert" id="errors"></div>
 <div id="tape"></div>
 <div id="brief"></div>
+<div id="leaders"></div>
 <div class="grid"><section><div class="line"><h2>赚钱与亏钱效应</h2><div id="range" class="tabs"><button data-range="days" class="on">近 20 日</button><button data-range="today">日内</button></div></div>
 <div id="plot"></div><small id="caption"></small></section>
 <section><div class="line"><h2>节点追踪</h2><div class="tabs" id="mode"><button data-mode="events" class="on">当前</button><button data-mode="timeline">首次观测</button></div></div><div id="alerts"></div></section></div>
 <section id="sector"><div class="line"><h2>板块周期与卡位</h2><small>固定观察组 · 展开查看成员及卡位条件</small></div>
-<div id="outline"></div><div class="tabs" id="filters"></div><div id="themes"></div><div id="outside"></div></section>
+<div id="outline"></div><div class="tabs" id="filters"></div><div id="themes"></div><div id="moreThemes"></div><div id="outside"></div></section>
 <div class="grid" id="risk"><section id="relay"></section><section id="gap"></section></div>
 <section id="ai"><div class="line"><h2>AI 深度研判</h2><small id="model"></small></div><div id="analysis"></div><div id="records"></div><details data-key="schedule"><summary>查看研判时间及触发规则</summary><p id="schedule"></p></details></section>
 <section id="flow"></section>

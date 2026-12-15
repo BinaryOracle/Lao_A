@@ -17,7 +17,7 @@ if '--snapshot' in sys.argv:
     snapshot,_=json.JSONDecoder().raw_decode(page,page.index(marker+'{')+len(marker))
 for f in steps:subprocess.run([sys.executable,str(base/f)],check=True,cwd=base)
 html=raw('index.html').replace('/*CYCLE_STYLE*/',raw('cycle.css')+raw('panel.css')).replace('<!--MORE-->','<script>'+raw('pages.js')+'</script>').replace('<!--FLOW-->','<script>'+raw('flow.js')+'\n'+raw('views.js')+'</script>')
-html=html.replace('</style>','\n'+raw('lab.css')+'</style>',1)
+html=html.replace('</style>','\n'+raw('lab.css')+'\n'+raw('research.css')+'</style>',1)
 html=html.replace('</body>', '<script>'+raw('lab.js')+'\n'+raw('repricing.js')+'\n'+raw('runtime.js')+'</script></body>')
 for marker,file in [('/*ECHARTS*/','echarts.min.js'),('/*ICONS*/','lucide.min.js'),('/*DATA*/','radar.json')]:
     if file=='radar.json':
