@@ -1,0 +1,18 @@
+[Unit]
+Description=Lao A daily A-share public disclosure summary
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Lao_A
+ExecStart=/usr/bin/python3 -B board/update.py --out /var/www/lao-a --state /var/lib/lao-a
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/www/lao-a /var/lib/lao-a
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0022

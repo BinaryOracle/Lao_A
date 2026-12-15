@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>龙虎榜 · 热点与席位</title><style>/*STYLE*/</style>
+</head><body>
+<header><div><a href="A股情绪与板块周期.html">← 周期复盘</a><strong>盘后研究　/　龙虎榜</strong><span id="stamp"></span></div></header>
+<main>
+<div class="line title"><h1>热点股与席位动向</h1><div class="line"><label>披露日 <select id="date"></select></label><button id="latest">最新</button></div></div>
+<div id="notice"></div><div id="metrics"></div>
+<div class="story"><section><div class="line"><h2>资金分歧</h2><small>仅单日榜 · 净额</small></div><div id="chart"></div></section>
+<section><div class="line"><h2>当日线索</h2><small>点击追溯明细</small></div><div id="focus"></div></section></div>
+<section id="panel">
+<div class="line" id="tabs"><div class="switch"><button data-tab="stock">热点个股</button><button data-tab="seats">席位追踪</button><button data-tab="themes">板块对照</button></div>
+<div id="period"></div></div>
+<div class="filters"><input id="query" type="search" aria-label="搜索股票、席位或标签" placeholder="股票、代码、席位、历史标签"><select id="scope" aria-label="范围"></select><select id="group" aria-label="观察组"></select><select id="sort" aria-label="排序"></select><button id="clear">重置</button></div>
+<p id="context"></p><div id="table"></div><div id="more"></div>
+</section>
+<section class="fine"><h2>数据与口径</h2>
+<p>覆盖沪深京 A 股。近五日观察池为固定 20 组、近五个交易日东财涨停池和炸板池、同期上榜股票的并集。题材为人工固定分组，行业来自触板池。单日榜才参与跨日和板块合计。板块对照只统计固定组，金额按股票去重。</p>
+<p>营业部按披露全名汇总。机构专用是匿名类别，每行保留原榜名次，汇总不能追踪同一家机构。深股通和沪股通另列。游资关联来自 <a href="https://www.tushare.pro/document/2?doc_id=311" target="_blank" rel="noopener">Tushare 名录公开示例</a>，按营业部全名或注明旧称的映射匹配，覆盖有限。关联标签仅供检索，不能确认本人、策略、账户或交易时点。</p>
+<p>“—”表示没有相应披露。星号标出单边记录，净额仅对可见金额作差。沪市单侧缺失不代表实际成交为零。自然人、机构投资者等分类可能包含子项，不参与任何加总。同股同日同一份单日榜的重复原因合并，累计榜单独列示。上榜买卖仅覆盖披露范围，无法推断全市场净流入。</p>
+<p id="source"></p>
+<div class="downloads"><a href="龙虎榜逐股.csv" download>逐股统计 ↓</a><a href="龙虎榜席位明细.csv" download>逐榜席位 ↓</a><a href="龙虎榜席位汇总.csv" download>席位汇总 ↓</a></div>
+</section>
+</main>
+<dialog id="drawer"><div class="line"><h2 id="detailTitle"></h2><button id="close">关闭 ×</button></div><div id="body"></div></dialog>
+<script>const B=/*PAYLOAD*/;
+/*CODE*/</script>
+</body></html>

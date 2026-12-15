@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A 股周期复盘 · 赚钱与亏钱效应</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fafbf9;color:#172d32;font:14px/1.56 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;--ink:#172d32;--low:#08745c;--high:#be3d32;--muted:#607477;--line:#dbe3df;--blue:#285ac4}
+header{background:#142b2d;color:#f5fbf7}main,.wide{margin:auto;max-width:1430px;padding:0 3.6%}
+nav,.row,.title,.choices,.tools,.brand,header .wide{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header .wide{justify-content:space-between;min-height:62px}header small{color:#bbd5d0}.brand{font-size:18px;font-weight:650;gap:9px}.brand svg{color:#65dcac;width:28px;height:28px}
+nav{gap:24px}nav button{border:none;background:none;color:#b9cece;height:62px;border-radius:0;border-bottom:3px solid transparent}nav button.on,nav button:hover{color:white;border-color:#79e1b4;background:none}
+h1,h2,h3,p{margin:0}h1{font-size:23px;line-height:1.4}h2{font-size:17px}h3{font-size:15px}small,.note{color:var(--muted);font-size:12px}.title{justify-content:space-between;margin:22px 0 16px}.row{justify-content:space-between}.choices,.tools{gap:6px}
+button,input,select{font:inherit;font-size:13px;color:inherit;background:#fff;border:1px solid #cdd9d5;border-radius:5px;padding:6px 10px;min-height:32px}button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}button:hover{background:#ecf2ef}button:disabled{opacity:.4;cursor:default}svg.lucide{width:16px;height:16px}button.icon{padding:7px}.on{background:#183f42;color:white;border-color:#183f42}.on:hover{background:#275055}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:16px 0;gap:0}.metric{padding:0 20px;border-left:1px solid var(--line);min-width:0}.metric:first-child{padding-left:0;border:none}.num{font:600 28px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}.num em{font-size:14px;font-style:normal;font-weight:500;margin-left:9px}
+.up{color:var(--high)}.dn{color:var(--low)}.blue{color:var(--blue)}
+.split{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(310px,1fr);gap:28px;border-bottom:1px solid var(--line);padding:20px 0}.split>div{min-width:0}.split>div+div{border-left:1px solid var(--line);padding-left:24px}
+section{padding:20px 0;border-bottom:1px solid var(--line)}.chart{height:287px;min-width:0}.big{height:360px}.bar{height:7px;background:#e4eae8;display:flex;gap:1px;overflow:hidden}.bar i{display:block;height:100%;background:#307d88}.factor{margin:14px 0}.factor .row{font-size:13px;margin-bottom:5px}.factor b{min-width:32px;text-align:right}
+.call{background:#edf3ef;border-left:3px solid #29786c;padding:11px 14px;margin:12px 0;font-size:13px;line-height:1.8}.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #e6ebe9;padding:9px 10px}th{background:#f0f4f2;font-size:12px;font-weight:500;color:#53676c}td:first-child,th:first-child{text-align:left}tr:last-child td{border:0}tbody tr:hover,tbody tr.sel{background:#edf4f2}tr.sel td:first-child{box-shadow:inset 3px 0 #267669}th:first-child,td:first-child{padding-left:10px}
+td button{padding:0 3px;background:none;color:#21577c;border:none;min-height:20px;font-weight:600}.chip{font-size:12px;background:#eaf0ed;color:#305155;padding:3px 7px;border-radius:4px;display:inline-block}
+.heat{display:flex;gap:2px;min-width:160px}.heat i{height:18px;flex:1;min-width:4px}.legend{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}.legend i{width:22px;height:9px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:32px}.grid2>div{min-width:0}p{margin:8px 0}.text{max-width:950px;padding:12px 0 40px}.text h2{margin:20px 0 6px}.text p{line-height:1.9}.text ul{padding-left:20px}.text li{margin:9px 0}a{color:#28598f}footer{padding:18px 0 30px}input[type=range]{padding:0;width:100%;accent-color:#19685e}.idx{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:12px;color:#53656b;padding-top:12px}.idx b{font-weight:600}.ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.faint{color:#789090}.gap{margin:14px 0}.hot{font-size:12px;margin-bottom:6px}
+@media(max-width:970px){.split,.grid2{grid-template-columns:1fr;gap:16px}.split>div+div{border:0;padding:0}.metrics{grid-template-columns:1fr 1fr;gap:14px 0}.metric:nth-child(odd){padding-left:0;border:none}.metric{padding:0 10px}.num{font-size:23px}header .wide{padding-top:12px;gap:4px}nav{width:100%;order:3;gap:15px}nav button{height:46px;padding:0 3px}.choices button{padding:5px 7px}.big{height:315px}}
+@media(max-width:520px){nav{gap:0;justify-content:space-between}nav button{font-size:12px}.num{font-size:21px}.num em{font-size:12px;margin-left:4px}.brand{font-size:16px}h1{font-size:20px}.title{margin:16px 0 12px}.note,small{font-size:11px}.tools{gap:4px}input[type=date]{max-width:137px}header .wide small{font-size:10px}.metric{padding:0 5px}.idx{gap:8px 14px}.chart{height:265px}.big{height:311px}.row{gap:8px}.choices{gap:4px}button{min-height:34px}.factor{margin:10px 0}}
+.calendar td,.calendar th{padding:1px!important;text-align:center;border:0}.calendar td:first-child,.calendar th:first-child{position:sticky;left:0;background:#fafbf9;text-align:left;min-width:78px}.calendar th{font-size:11px;min-width:37px}.calendar button{width:100%;font-size:12px;font-weight:500;border-radius:2px;min-height:26px}.calendar button:hover{outline:2px solid #1e3a52;outline-offset:-2px}
+
+/*CYCLE_STYLE*/
+</style>
+<script>/*ECHARTS*/</script><script>/*ICONS*/</script></head>
+<body><header><div class="wide"><div class="brand"><i data-lucide="chart-no-axes-combined"></i>A 股周期复盘</div><nav id="nav"></nav><small id="stamp"></small></div></header>
+<main><div id="main"></div><footer class="note" id="foot"></footer></main>
+<script>
+const B=/*DATA*/,D=B.days,L=D.length-1,dates=D.map(x=>x[0]),keys=Object.keys(B.ts),$=s=>document.getElementById(s),name=s=>B.names[s]||s,fmt=(x,d=1)=>x==null?'—':x.toFixed(d),sig=(x,d=2)=>x==null?'—':(x>0?'+':'')+fmt(x,d),pct=x=>x==null?'—':sig(x)+'%',col=x=>x>0?'up':x<0?'dn':'',paint=x=>'<b class="'+col(x)+'">'+pct(x)+'</b>',avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,med=a=>{let v=a.filter(x=>x!=null).sort((a,b)=>a-b);return v.length?avg([v[(v.length-1)>>1],v[v.length>>1]]):null},num=x=>x.toLocaleString('zh-CN'),icon=k=>'<i data-lucide="'+k+'"></i>'
+let tab=0,day=L,win=20,theme=keys[0],order=0,year=dates[L].slice(0,4),cut=20,charts=[],segment=0,zoom=0
+const tabs=['周期总览','板块节点','偏离检验','分时回放','算法口径','盈亏演变','历史对照']
+const buttons=(a,c,fn)=>'<div class="choices">'+a.map(([id,n])=>'<button class="'+(id==c?'on':'')+'" onclick="'+fn+'('+id+')">'+n+'</button>').join('')+'</div>'
+const metric=(s,v,n)=>'<div class="metric"><small>'+s+'</small><div class="num">'+v+'</div><small>'+n+'</small></div>'
+const table=(h,rows)=>'<div class="scroll"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+function draw(id,x,series,opt={}){
+ let e=$(id),chart=echarts.init(e,null,{renderer:'canvas'});charts.push(chart)
+ let mobile=e.clientWidth<530
+ chart.setOption({animation:false,color:['#215bc0','#c5801d','#138273','#8d5299'],aria:{enabled:true},textStyle:{fontFamily:'Arial,PingFang SC,Microsoft Yahei,sans-serif',color:'#53666c'},
+ grid:{top:mobile?53:45,left:36,right:opt.right||20,bottom:30},legend:{left:0,top:5,itemHeight:8,itemWidth:16,itemGap:12,textStyle:{fontSize:11}},tooltip:{trigger:'axis',confine:true,backgroundColor:'#fff',textStyle:{fontSize:12},axisPointer:{type:'line'},valueFormatter:v=>v==null?'—':v+ (opt.unit||'')},
+ xAxis:{type:'category',data:x,boundaryGap:false,axisLabel:{hideOverlap:true,fontSize:11,formatter:v=>v.length==10?v.slice(2).replaceAll('-','/'):v,interval:Math.max(0,Math.ceil(x.length/(mobile?4:8))-1),showMaxLabel:true},axisLine:{lineStyle:{color:'#c6d4cf'}},axisTick:{show:false}},
+ yAxis:opt.axes||{type:'value',scale:true,min:opt.min,max:opt.max,splitNumber:4,axisLabel:{fontSize:11,formatter:'{value}'+(opt.unit||'')},splitLine:{lineStyle:{color:'#e0e7e4'}}},series:series.map(([n,v,extra])=>({name:n,data:v,type:'line',showSymbol:v.length===1,symbolSize:5,lineStyle:{width:2},...extra}))})
+ if(opt.date){chart.getZr().on('click',ev=>{let pt=[ev.offsetX,ev.offsetY];if(chart.containPixel('grid',pt)){let i=chart.convertFromPixel({xAxisIndex:0},pt[0]);if(x[i])setDay(dates.indexOf(x[i]))}})}
+ return chart
+}
+function setDay(i){if(i<0||i>L)return;day=i;render()}
+function setWin(i){win=i;render()}
+function setYear(i){year=String(i);render()}
+function setOrder(i){order=i;render()}
+function setSegment(i){segment=i;render()}
+function move(n){tab=n;render();window.scrollTo(0,0)}
+function jump(t,i){theme=t;day=i;move(1)}
+function excel(rows,n){const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(a=>a.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));let a=document.createElement('a');a.href=url;a.download=n+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),8000)}
+function download(){
+ if(tab===8)return exportStudy()
+ if(tab===7)return exportLadder()
+ if(tab===2)return excel([['信号日','主题','代表股','五日差(百分点)','中军五日(%)','次日(%)','后五日(%)','次日日期'],...B.events.map(a=>a.map((v,j)=>j===2?name(v):v))],'偏离事件')
+ if(tab===3)return excel([['时间',...B.focus.map(name)],...B.mins],dates[L]+'分时')
+ if(tab===1)return excel([['日期','主题','阶段','节点','连续天数','热度','当日%','五日%','上涨占比%','领涨股','中军','昨日五日差','中军今日%','领涨股当日%','涨幅至少5%','跌幅至少5%'],...B.cycle[theme].map((r,i)=>[r.day,theme,r.phase,r.node,r.streak,r.heat,r.ret,r.five,r.breadth,name(r.leader),B.ts[theme][i][6].map(name).join(' '),r.gap,r.cap,r.leadR,r.w,r.l])],theme+'周期')
+ if(tab===6)return exportMatches()
+ return excel([['日期','范围','情绪分','阶段','节点','赚钱效应','亏钱效应','可比股数','上涨占比%','涨幅至少5%','跌幅至少5%','昨强','昨强延续','昨强反跌至少5%','昨强平均%','昨强开盘至今%','昨弱','昨弱续跌','昨弱反弹','中位%','状态'],...[M,Object.values(B.recent)].flatMap((z,l)=>z.map((r,i)=>[l?Object.keys(B.recent)[i]:r.day,l?'沪深京近期':'沪深长样本',r.cycle,r.phase,r.node,r.gain,r.pain,r.n,r.share,r.w,r.l,r.strong,r.more,r.reverse,r.earn,r.follow,r.weak,r.sink,r.bounce,r.mid,((l?Object.keys(B.recent)[i]:r.day)==dates[L]&&B.partial)?B.tm:'收盘']))],'情绪与盈亏效应')
+}
+function head(t,sub,show=true){
+ return '<div class="title"><div><h1>'+t+'</h1><small>'+sub+'</small></div><div class="tools">'+(show?'<button class="icon" aria-label="前一日" title="前一交易日" '+(!day?'disabled':'')+' onclick="setDay(day-1)">'+icon('chevron-left')+'</button><select aria-label="交易日期" onchange="setDay(+this.value)">'+dates.map((d,i)=>'<option value="'+i+'" '+(day==i?'selected':'')+'>'+d+'</option>').reverse().join('')+'</select><button class="icon" aria-label="后一日" title="后一交易日" '+(day===L?'disabled':'')+' onclick="setDay(day+1)">'+icon('chevron-right')+'</button><button onclick="setDay(L)">最新</button>':'')+'<button class="icon" title="导出本页明细 CSV" aria-label="导出本页明细" onclick="download()">'+icon('download')+'</button></div></div>'
+}
+const span=()=>buttons([[20,'20 日'],[60,'60 日'],[120,'120 日'],[260,'近一年'],[999,'全部']],win,'setWin')
+const ysel=()=>buttons([[2026,'2026'],[2025,'2025'],[0,'两年']],year,'setYear')
+const at=()=>day===L&&B.partial?'盘中估计 · '+B.tm:'收盘'
+const range=()=>[Math.max(0,day-win+1),day+1]
+const startOf=()=>Math.max(0,day-win+1)
+function heat(q){return 'hsl('+(q>=50?5:163)+' 54% '+(94-Math.min(1,Math.abs(q-50)/42)*53)+'%)'}
+function calendar(){
+ let groups={}
+ D.forEach((v,i)=>{if(i>day||i===L&&B.partial)return;let k=v[0].slice(0,7);(groups[k]??=[]).push(i)})
+ let months=Object.keys(groups).slice(-24)
+ if(!months.length)return ''
+ let rows=keys.map(k=>({k,vals:months.map(m=>avg(groups[m].map(i=>B.ts[k][i][0])))})).sort((a,b)=>b.vals.at(-1)-a.vals.at(-1))
+ return '<section><div class="row"><h2>热点日历 · 月均热度</h2><small>截至 '+D[groups[months.at(-1)].at(-1)][0]+' 收盘　·　0 至 100 分</small></div><p class="note">每个数值取当月已收盘交易日的平均热度。末月可能未完整，按末月降序。</p><div class="scroll" id="cal"><table class="calendar"><thead><tr><th>观察组</th>'+months.map(m=>'<th>'+m.slice(2).replace('-','/')+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><td>'+row.k+'</td>'+row.vals.map((v,i)=>'<td><button title="'+row.k+' '+months[i]+'　'+fmt(v)+' 分" style="background:'+heat(50+1.9*(v-50))+';color:'+(Math.abs(v-50)>18?'white':'#142b2d')+'" onclick="jump(\''+row.k+'\','+groups[months[i]].at(-1)+')">'+fmt(v,0)+'</button></td>').join('')+'</tr>').join('')+'</tbody></table></div></section>'
+}
+</script>
+<!--MORE-->
+<!--FLOW-->
+</body></html>
