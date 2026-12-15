@@ -21,7 +21,7 @@ const link=(fn,text,style='jump',drawer=false)=>{
  const arr=drawer?drawerLinks:links
  return '<button class="'+style+'" data-'+(drawer?'detail':'jump')+'="'+(arr.push(fn)-1)+'">'+text+'</button>'
 }
-const tbl=(head,rows)=>rows.length?'<div class="scroll"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="empty">该范围未找到相应披露，可更换日期或清除筛选。</p>'
+const tbl=(head,rows,style="")=>rows.length?'<div class="scroll"><table class="'+style+'"><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="empty">该范围未找到相应披露，可更换日期或清除筛选。</p>'
 const short=n=>n.replace(/证券股份有限公司|证券有限责任公司|证券有限公司|股份有限公司|有限责任公司/g,'').replace(/证券营业部$/,'')
 const nums=['买入','卖出','披露净额']
 function overview(){
@@ -38,7 +38,7 @@ function overview(){
  [inst,hot].map(c=>{let r=allRows(d,c);return summary(c+' · 单日净额',cash(net(r),true,partial(r)),'买 '+cash(amount(r,'b'))+'　卖 '+cash(amount(r,'s')))}).join('')
  let days=D.slice(0,idx+1), vals=days.map(x=>[inst,hot].map(c=>net(allRows(x,c))))
  let max=Math.max(1,...vals.flat().map(Math.abs))
- $('chart').innerHTML='<div class="chartrow"><small>交易日</small><center>机构专用</center><center>游资关联</center></div>'+days.map((x,i)=>'<div class="chartrow"><button class="'+(i===idx?'on':'')+'" data-day="'+i+'">'+x.day.slice(5)+'</button>'+vals[i].map(v=>'<div class="bar '+(v>=0?'up':'down')+'"><i style="'+(v>=0?'left':'right')+':50%;width:'+Math.abs(v)/max*50+'%"></i>'+cash(v,true)+'</div>').join('')+'</div>').join('')
+ $('chart').innerHTML='<div class="chartrow"><small>交易日</small><strong>机构专用</strong><strong>游资关联</strong></div>'+days.map((x,i)=>'<div class="chartrow"><button class="'+(i===idx?'on':'')+'" data-day="'+i+'">'+x.day.slice(5)+'</button>'+vals[i].map(v=>'<div class="bar '+(v>=0?'up':'down')+'"><i style="'+(v>=0?'left':'right')+':50%;width:'+Math.abs(v)/max*50+'%"></i>'+cash(v,true)+'</div>').join('')+'</div>').join('')
  const cases=a.map(z=>({z,i:net(cat(z.rows,inst)),h:net(cat(z.rows,hot))}))
  const sorted=(key,arr=cases)=>arr.filter(x=>x[key]!=null).sort((x,y)=>Math.abs(y[key])-Math.abs(x[key]))
  const cards=[]
@@ -81,11 +81,74 @@ function resetFilters(){
  $('query').placeholder=tab==='themes'?'搜索固定主题':'股票、代码、席位、历史标签'
  $('sort').innerHTML=(tab==='stock'?['重点优先','净买居前','净卖居前','机构净买','游资净买']:['净买居前','净卖居前','涉及股数']).map(x=>opt(x)).join('')
 }
+const openSeats=new Set()
+const caret='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m5 7.5 5 5 5-5"/></svg>'
+let visibleSeats=[]
+
+function seatRow(g,i){
+ const names=[...new Map(g.items.map(x=>[x.c,x.n])).values()]
+ const preview=escapeHtml(names.slice(0,2).join('、'))
+ const extra=g.count>2?'<span class="extra">+'+(g.count-2)+'</span>':''
+ const toggle='<button class="stock-toggle" data-seat="'+i+'" aria-expanded="false" aria-controls="holdings-'+i+'" aria-label="'+
+   escapeHtml(short(g.name))+'，涉及股票 '+g.count+' 只"><span class="quantity">'+g.count+' 只</span><span class="preview">'+preview+'</span>'+extra+caret+'</button>'
+ const tag='<span class="seat-kind'+(g.tag?' tagged':'')+'">'+escapeHtml(g.tag||g.cat)+'</span>'
+ const name=link(()=>seat(g.name,range(),g.items),escapeHtml(short(g.name))+tag)
+ const amounts=triple(g.items).map((val,k)=>'<span class="value" data-label="'+nums[k]+'">'+val+'</span>')
+ return [name,'<span class="days">'+g.dates.size+' 天</span>',...amounts,toggle]
+}
+
+// A row per code. Retain every report in the amount totals and open the latest matching day.
+function seatStocks(g){
+ const stocks=new Map()
+ for(const x of g.items){
+  if(!stocks.has(x.c))stocks.set(x.c,[])
+  stocks.get(x.c).push(x)
+ }
+ const list=[...stocks.values()].map(rows=>({
+  rows,latest:rows[rows.length-1],days:new Set(rows.map(x=>x.d)).size,value:net(rows)
+ })).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)||a.latest.c.localeCompare(b.latest.c))
+ const max=Math.max(1,...list.map(s=>Math.abs(s.value)))
+ const parts=list.map(({rows,latest,days,value})=>{
+  const at=D.findIndex(v=>v.day===latest.d)
+  const group=D[at].stocks[latest.c]
+  const name='<button class="jump" data-stock="'+escapeHtml(latest.c)+'" data-at="'+at+'">'+
+   escapeHtml(latest.n)+tip(latest.c+'　'+(group[1]||group[2]||''))+'</button>'
+  const bar='<span aria-hidden="true" class="netbar"><i class="'+(value>=0?'up':'down')+'" style="width:'+
+   Math.abs(value)/max*50+'%;'+(value>=0?'left':'right')+':50%"></i></span>'
+  return [name,latest.d.slice(5)+' · '+days+' 天',...triple(rows),bar]
+ })
+ return '<div class="holdings"><div class="line"><strong>涉及股票 <em>'+list.length+' 只</em></strong>'+
+  '<small>按净额绝对值排序 · 点击股票查看最近上榜明细</small></div>'+
+  tbl(['股票 / 分组','最近上榜 · 天数',...nums,'净卖　 /　 净买'],parts,'breakdown')+'</div>'
+}
+function toggleStocks(button,show){
+ const i=+button.dataset.seat, g=visibleSeats[i]
+ const parent=button.closest('tr')
+ let detail=$(button.getAttribute('aria-controls'))
+ if(show&&!detail){
+  detail=parent.parentNode.insertRow(parent.sectionRowIndex+1)
+  detail.id=button.getAttribute('aria-controls')
+  detail.className='stock-detail'
+  const cell=detail.insertCell()
+  cell.colSpan=parent.cells.length
+  cell.innerHTML=seatStocks(g)
+ }
+ if(detail)detail.hidden=!show
+ if(show)openSeats.add(g.name)
+ else openSeats.delete(g.name)
+ button.setAttribute('aria-expanded',String(show))
+ parent.classList.toggle('is-open',show)
+}
+
 function panel(){
  const d=D[idx], query=$('query').value.trim().toLowerCase(), theme=$('group').value, scope=$('scope').value, order=$('sort').value
- document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('on',n.dataset.tab===tab))
- $('period').innerHTML=tab==='stock'?'':[1,3,5,10].map(n=>'<button data-period="'+n+'" '+(n>idx+1?'disabled':'')+' class="'+(period===n?'on':'')+'">'+n+' 日</button>').join('')
- const days=range(), periodText=days[0].day+' 至 '+d.day
+ document.querySelectorAll('[data-tab]').forEach(n=>{
+  n.classList.toggle('on',n.dataset.tab===tab)
+  n.setAttribute('aria-pressed',String(n.dataset.tab===tab))
+ })
+ $('panel').dataset.view=tab
+ $('period').innerHTML=tab==='stock'?'':[1,3,5,10].map(n=>'<button data-period="'+n+'" aria-pressed="'+(period===n)+'" '+(n>idx+1?'disabled':'')+' class="'+(period===n?'on':'')+'">'+n+' 日</button>').join('')
+ const days=range(), periodText=period===1?d.day:days[0].day+' 至 '+d.day
  let head, arr=[], render, context
  if(tab==='stock'){
   const book=new Map()
@@ -106,9 +169,9 @@ function panel(){
  }else if(tab==='seats'){
   arr=groupSeats(days,theme,query).filter(g=>scope==='全部类别'||g.cat===scope||scope==='跨股营业部'&&[hot,'其他营业部'].includes(g.cat)&&g.codes.size>1)
   arr.forEach(g=>{g.net=net(g.items);g.count=g.codes.size})
-  head=['席位 / 历史标签','上榜日','股票数',...nums,'涉及股票']
-  context=periodText+' 单日榜。支持按股票或席位缩小统计范围。点击席位看逐日买卖。'
-  render=g=>[link(()=>seat(g.name,days,g.items),escapeHtml(short(g.name))+tip(g.tag||g.cat)),g.dates.size,g.count,...triple(g.items),escapeHtml([...new Set(g.items.map(x=>x.n))].slice(0,3).join('、'))+(g.count>3?'…':'')]
+  head=['席位 / 标签','上榜天数',...nums,'涉及股票']
+  context=periodText+' · 点击席位看逐日买卖，点击股票列表展开。'
+  render=seatRow
  }else{
   const themes=new Map()
   for(let day of days)for(let [c,[n,g]] of Object.entries(day.stocks)){
@@ -125,8 +188,14 @@ function panel(){
  }
  const key=order==='机构净买'?'i':order==='游资净买'?'u':order==='涉及股数'?'count':'net'
  arr.sort((a,b)=>order==='重点优先'?b.rank-a.rank||Math.abs(b.net)-Math.abs(a.net):a[key]==null||b[key]==null?Number(a[key]==null)-Number(b[key]==null):(order==='净卖居前'?1:-1)*(a[key]-b[key]))
- $('context').textContent=arr.length+' 项 · '+context+'　* 含单边披露，— 表示无披露。'
- $('table').innerHTML=tbl(head,arr.slice(0,limit).map(render))
+ $('context').innerHTML='<b>'+arr.length+(tab==='seats'?' 个席位':tab==='stock'?' 只股票':' 个板块')+'</b>'+escapeHtml(context)
+ const shown=arr.slice(0,limit)
+ visibleSeats=tab==='seats'?shown:[]
+ $('table').innerHTML=tbl(head,shown.map(render),tab==='seats'?'seats':'')
+ $('table').querySelectorAll('[data-seat]').forEach(btn=>{
+  const seat=visibleSeats[+btn.dataset.seat]
+  if(openSeats.has(seat.name))toggleStocks(btn,true)
+ })
  $('more').innerHTML=limit<arr.length?'<button id="expand">展开余下 '+(arr.length-limit)+' 项</button>':''
 }
 function dialog(title,html){
@@ -161,6 +230,7 @@ function draw(more=false){
  overview();panel()
 }
 function changeDay(i){
+ openSeats.clear()
  idx=i
  if(period>idx+1)period=1
  draw()
@@ -171,18 +241,22 @@ $('latest').onclick=()=>changeDay(last)
 $('close').onclick=()=>$('drawer').close()
 $('query').oninput=()=>draw()
 for(const k of ['group','scope','sort'])$(k).onchange=()=>draw()
-$('clear').onclick=()=>{resetFilters();period=1;draw()}
+$('clear').onclick=()=>{openSeats.clear();resetFilters();period=1;draw()}
 document.addEventListener('click',e=>{
  let b=e.target.closest('button')
  if(!b)return
  let t=b.dataset
- if(t.tab){tab=t.tab;resetFilters();draw()}
- else if(t.period){period=+t.period;draw()}
+ if(t.seat!=null)toggleStocks(b,b.getAttribute('aria-expanded')!=='true')
+ else if(t.stock!=null)stock(t.stock,+t.at)
+ else if(t.tab){openSeats.clear();tab=t.tab;resetFilters();draw()}
+ else if(t.period){openSeats.clear();period=+t.period;draw()}
  else if(t.day!=null)changeDay(+t.day)
  else if(t.jump!=null)links[+t.jump]()
  else if(t.detail!=null)drawerLinks[+t.detail]()
  else if(b.id==='expand'){limit=10000;draw(true)}
 })
+const params=new URLSearchParams(location.search)
+if(params.get('tab')==='seats')tab='seats'
 resetFilters();draw()
-const requested=new URLSearchParams(location.search).get('code')
+const requested=params.get('code')
 if(requested&&/^\d{6}$/.test(requested)&&D[idx].stocks[requested])stock(requested)

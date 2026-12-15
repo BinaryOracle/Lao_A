@@ -3,17 +3,21 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>龙虎榜 · 热点与席位</title><style>/*STYLE*/</style>
 </head><body>
-<header><div><a href="live.html">短线盘面</a><a href="A股情绪与板块周期.html">← 周期复盘</a><strong>盘后研究　/　龙虎榜</strong><span id="stamp"></span></div></header>
+<header><div>
+ <a class="brand" href="live.html"><svg viewBox="0 0 36 32" width="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A</a>
+ <nav><a href="live.html">短线盘面</a><a aria-current="page" href="#panel">龙虎榜</a><a href="A股情绪与板块周期.html">历史研究</a></nav>
+ <span id="stamp"></span>
+</div></header>
 <main>
-<div class="line title"><h1>热点股与席位动向</h1><div class="line"><label>披露日 <select id="date"></select></label><button id="latest">最新</button></div></div>
+<div class="line title"><h1>龙虎榜<span>热点股与席位动向</span></h1><div class="line"><label>披露日 <select id="date"></select></label><button id="latest">最新</button></div></div>
 <div id="notice"></div><div id="metrics"></div>
-<div class="story"><section><div class="line"><h2>资金分歧</h2><small>仅单日榜 · 净额</small></div><div id="chart"></div></section>
-<section><div class="line"><h2>当日线索</h2><small>点击追溯明细</small></div><div id="focus"></div></section></div>
+<div class="story"><section><div class="line"><h2>席位净额走势</h2><small class="legend">单日榜　<i></i>净买　<i></i>净卖</small></div><div id="chart"></div></section>
+<section><div class="line"><h2>当日线索</h2><small>点击查看明细</small></div><div id="focus"></div></section></div>
 <section id="panel">
-<div class="line" id="tabs"><div class="switch"><button data-tab="stock">热点个股</button><button data-tab="seats">席位追踪</button><button data-tab="themes">板块对照</button></div>
-<div id="period"></div></div>
-<div class="filters"><input id="query" type="search" aria-label="搜索股票、席位或标签" placeholder="股票、代码、席位、历史标签"><select id="scope" aria-label="范围"></select><select id="group" aria-label="观察组"></select><select id="sort" aria-label="排序"></select><button id="clear">重置</button></div>
-<p id="context"></p><div id="table"></div><div id="more"></div>
+<div class="line" id="tabs"><div class="switch" role="group" aria-label="查看维度"><button data-tab="stock">热点个股</button><button data-tab="seats">席位追踪</button><button data-tab="themes">板块对照</button></div>
+<div id="period" role="group" aria-label="统计窗口"></div></div>
+<div class="filters"><label class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" aria-label="搜索股票、席位或标签" placeholder="股票、代码、席位、历史标签"></label><select id="scope" aria-label="范围"></select><select id="group" aria-label="观察组"></select><select id="sort" aria-label="排序"></select><button id="clear">重置</button></div>
+<div class="context"><p id="context" role="status"></p><small>* 含单边披露　— 无披露</small></div><div id="table"></div><div id="more"></div>
 </section>
 <section class="fine"><h2>数据与口径</h2>
 <p>覆盖沪深京 A 股。近五日观察池为固定 20 组、近五个交易日东财涨停池和炸板池、同期上榜股票的并集。题材为人工固定分组，行业来自触板池。单日榜才参与跨日和板块合计。板块对照只统计固定组，金额按股票去重。</p>
@@ -23,7 +27,7 @@
 <div class="downloads"><a href="龙虎榜逐股.csv" download>逐股统计 ↓</a><a href="龙虎榜席位明细.csv" download>逐榜席位 ↓</a><a href="龙虎榜席位汇总.csv" download>席位汇总 ↓</a></div>
 </section>
 </main>
-<dialog id="drawer"><div class="line"><h2 id="detailTitle"></h2><button id="close">关闭 ×</button></div><div id="body"></div></dialog>
+<dialog id="drawer" aria-labelledby="detailTitle"><div class="line"><h2 id="detailTitle"></h2><button id="close">关闭 ×</button></div><div id="body"></div></dialog>
 <script>const B=/*PAYLOAD*/;
 /*CODE*/</script>
 </body></html>
