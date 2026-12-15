@@ -43,6 +43,6 @@ systemctl list-timers lao-a.timer
 sudo journalctl -u lao-a.service -n 20 --no-pager
 ```
 
-将 deploy/lao-a.nginx 放到 Nginx 的 snippets 目录，在现有 HTTPS server 内单独 include 并在配置检查通过后平滑重载。/lao-a/ 默认打开龙虎榜页面。先备份现有配置，必要时移除该 include 并重新检查和加载。定时器按上海时间工作日 16:35、17:05、17:35、18:35 重新核对当日数据。程序根据实际交易日跳过休市。服务只执行本地已部署版本，不自动执行远端新增代码。更新时在工作区干净的条件下执行 `git pull --ff-only`，复核变更后再部署。界面测试可用 Playwright 和 Chromium 执行 `node tests/ui.cjs public`，需要两份页面和完整十日样本。
+先使用 htpasswd 或其他兼容工具在服务器建立 /etc/nginx/lao-a.htpasswd，采用独立网页密码，仅允许 root 和 Nginx 工作进程读取。将 deploy/lao-a.nginx 放到 Nginx 的 snippets 目录，在现有 HTTPS server 内单独 include 并在配置检查通过后平滑重载。/lao-a/ 默认打开龙虎榜页面。先备份现有配置，必要时移除该 include 并重新检查和加载。定时器按上海时间工作日 16:35、17:05、17:35、18:35 重新核对当日数据。程序根据实际交易日跳过休市。服务只执行本地已部署版本，不自动执行远端新增代码。更新时在工作区干净的条件下执行 `git pull --ff-only`，复核变更后再部署。界面测试可用 Playwright 和 Chromium 执行 `node tests/ui.cjs public`，需要两份页面和完整十日样本。
 
 前端依赖 ECharts 5.6 和 Lucide 0.468，许可证保留在 notices 目录。

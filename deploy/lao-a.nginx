@@ -1,6 +1,8 @@
 # Include inside the TLS server block.
 location = /lao-a { return 302 /lao-a/; }
 location ^~ /lao-a/ {
+    auth_basic "Lao A";
+    auth_basic_user_file /etc/nginx/lao-a.htpasswd;
     root /var/www;
     index 龙虎榜.html;
     autoindex off;

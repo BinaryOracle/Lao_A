@@ -77,15 +77,25 @@ def report(key, day):
 
 def pool(key, day):
     # Public web client ID used by the Eastmoney limit-up page, not a user credential.
-    reply = get(f"https://push2ex.eastmoney.com/getTopic{key}Pool", dict(
-        ut="7eea3edcaed734bea9cbfc24409ed989", dpt="wz.ztzt", Pageindex=0,
-        pagesize=1000, sort="fbt:asc", date=day.replace("-", "")))
-    data = reply.get("data") or {}
-    items = data.get("pool") or []
-    # qdate is latest available date, including when requesting historical pools.
-    if str(data.get("qdate", "")) < day.replace("-", "") or len(items) != data.get("tc"):
-        raise ValueError("热点池缺失")
-    return [[i["c"], i["n"], i.get("hybk", ""), i.get("lbc", 0)] for i in items]
+    params = dict(ut="7eea3edcaed734bea9cbfc24409ed989", dpt="wz.ztzt", Pageindex=0,
+                  pagesize=1000, date=day.replace("-", ""))
+    unique = {}
+    expected = None
+    for order in ["fbt:asc", "c:desc", "c:asc", "amount:asc", "fbt:desc", "amount:desc"]:
+        reply = get(f"https://push2ex.eastmoney.com/getTopic{key}Pool", dict(params, sort=order))
+        data = reply.get("data") or {}
+        items = data.get("pool") or []
+        # qdate denotes the latest session even when fetching a historical pool.
+        if str(data.get("qdate", "")) < params["date"] or len(items) != data.get("tc"):
+            raise ValueError("热点池缺失")
+        if expected is not None and expected != data["tc"]:
+            raise ValueError("热点池总数变动")
+        expected = data["tc"]
+        for i in items:
+            unique[i["c"]] = [i["c"], i["n"], i.get("hybk", ""), i.get("lbc", 0)]
+        if len(unique) == expected:
+            return [unique[c] for c in sorted(unique)]
+    raise ValueError("热点池去重后数量不符")
 
 
 def fetch(day):

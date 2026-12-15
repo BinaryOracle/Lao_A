@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"board"))
 from ledger import (INST, DAILY, SPECIAL, RANGE, CHANNEL, TAGGED, BROKER,
@@ -20,6 +21,15 @@ def header(sec, uid, reason, b=9):
 
 
 class TestLedger(unittest.TestCase):
+    def test_pool_missing_codes(self):
+        from source import pool
+        def mock(codes):
+            return dict(data=dict(qdate=20261215, tc=2, pool=[dict(c=c,n=c) for c in codes]))
+        with patch("source.get", side_effect=[mock(["a","a"]),mock(["b","b"])]):
+            self.assertEqual([v[0] for v in pool("ZT","2026-12-10")], ["a","b"])
+        with patch("source.get", return_value=mock(["a","a"])):
+            self.assertRaises(ValueError, pool, "ZT","2026-12-10")
+
     def test_merge_anonymous(self):
         a = line(INST, 3.01, 2)
         b = line(INST, 1, 5)

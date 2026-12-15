@@ -46,13 +46,18 @@ def snapshots(days, state, info, offline=False):
         doc = read_cache(path) if path.exists() else None
         if offline and doc is None:
             raise ValueError("缺少本地数据 "+day)
-        if not offline and (not doc or day == days[-1] or None in doc["pools"].values()):
+        bad = [k for k,v in doc["pools"].items() if v is None or
+               len(v) != len({i[0] for i in v})] if doc else []
+        if offline and doc:
+            for k in bad:
+                doc["pools"][k] = None
+        if not offline and (not doc or day == days[-1] or bad):
             fresh = fetch(day)
             if day == days[-1]:
                 fresh["sz"] = verify_sz(fresh)
             if doc:
                 for k, items in fresh["pools"].items():
-                    if items is None:
+                    if items is None and k not in bad:
                         fresh["pools"][k] = doc["pools"].get(k)
                 prev = {str(r["TRADE_ID"]) for r in doc["tables"][0]}
                 if not prev.issubset({str(r["TRADE_ID"]) for r in fresh["tables"][0]}):
