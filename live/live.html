@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#113637">
+<title>老 A · 短线盘面</title>
+<link rel="stylesheet" href="live.css">
+<script defer src="echarts.min.js"></script>
+<script defer src="live.js"></script>
+</head>
+<body>
+<header><div class="wrap line">
+<div class="brand"><svg viewBox="0 0 36 32" width="32" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A <span>短线盘面</span></div>
+<nav><a href="#overview">盘面</a><a href="#sector">板块</a><a href="#risk">接力</a><a href="#ai">研判</a><a href="#flow">席位</a><a href="#news">消息</a></nav>
+<div class="links"><a href="龙虎榜.html">龙虎榜 ↗</a><a href="A股情绪与板块周期.html">历史研究 ↗</a></div>
+</div></header>
+<main class="wrap">
+<div class="line top" id="overview"><div><small id="stamp">正在连接行情服务…</small><h1 id="title">市场情绪</h1></div>
+<div class="actions"><button id="read">同步看板</button><button class="primary" id="review" disabled>刷新并深度研判</button></div></div>
+<div role="status" id="progress"></div><div role="alert" id="errors"></div>
+<div id="tape"></div>
+<div id="brief"></div>
+<div class="grid"><section><div class="line"><h2>赚钱与亏钱效应</h2><div id="range" class="tabs"><button data-range="days" class="on">近 20 日</button><button data-range="today">日内</button></div></div>
+<div id="plot"></div><small id="caption"></small></section>
+<section><div class="line"><h2>节点追踪</h2><div class="tabs" id="mode"><button data-mode="events" class="on">当前</button><button data-mode="timeline">首次观测</button></div></div><div id="alerts"></div></section></div>
+<section id="sector"><div class="line"><h2>板块周期与卡位</h2><small>固定观察组 · 展开查看成员及卡位条件</small></div>
+<div id="outline"></div><div class="tabs" id="filters"></div><div id="themes"></div><div id="outside"></div></section>
+<div class="grid" id="risk"><section id="relay"></section><section id="gap"></section></div>
+<section id="ai"><div class="line"><h2>AI 深度研判</h2><small id="model"></small></div><div id="analysis"></div><div id="records"></div><details data-key="schedule"><summary>查看研判时间及触发规则</summary><p id="schedule"></p></details></section>
+<section id="flow"></section>
+<section id="news"></section>
+<footer>行情与板块来自腾讯行情、东方财富，交易日按深交所日历。盘中数据有延迟，阶段和节点可能随行情变化。历史研究保留独立快照日期。<a href="#overview">回到盘面 ↑</a></footer>
+</main>
+</body></html>

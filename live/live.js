@@ -1,0 +1,196 @@
+'use strict';
+const $=id=>document.getElementById(id)
+const safe=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const fmt=(n,d=1)=>Number.isFinite(n)?n.toFixed(d):'—'
+const pct=n=>n==null?'—':fmt(n)+'%'
+const change=(n,unit='%',d=2)=>n==null?'—':`<b class="${n>0?'up':n<0?'down':''}">${n>0?'+':''}${fmt(n,d)}${unit}</b>`
+const clock=t=>t?t.replace('T',' ').slice(0,19):'—'
+const table=(heads,rows)=>`<div class="scroll"><table><thead><tr>${heads.map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`
+const metric=(name,value,detail)=>`<div><small>${name}</small><div class="large">${value}</div><small>${detail}</small></div>`
+const delta=n=>`<span>${change(n,'',1)}</span>`
+const plot=echarts.init($('plot'))
+let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice=''
+function overview(x,latest){
+ const m=x.market,w=x.wide,g=x.groups,y=g['昨日涨停'],f=g['今日炸板'].n,u=g['今日涨停'].n
+ $('stamp').textContent=`${x.stage}　行情 ${x.day} ${x.time}　采集 ${clock(x.sample)}　北京时间`
+ $('title').textContent=m?`${x.previous} → ${m.node||m.phase}　${m.direction} · 第 ${m.streak} 天`:'集合竞价 · 等待开盘验证'
+ $('tape').innerHTML=`<div class="ticker">${x.indices.map(([k,v,r])=>`<span>${safe(k)} ${fmt(v,2)} ${change(r)}</span>`).join('')}${x.amount==null?'':'<span>沪深成交 '+fmt(x.amount,0)+' 亿</span>'}</div>
+ <div class="metrics">${m?
+ metric('情绪分 · 较前收',fmt(m.cycle)+delta(m.change),`上一交易日 ${fmt(m.cycle-m.change)} · 长样本 ${m.n} 只`)+
+ metric('赚钱效应 · 较前收',fmt(m.gain)+delta(m.gainDelta),`昨日强势股 ${pct(m.repeat)} 继续上涨`)+
+ metric('亏钱效应 · 较前收',fmt(m.pain)+delta(m.painDelta),`昨日弱势股 ${pct(m.bleed)} 继续下跌`):
+ metric('竞价高开',w.up,'相对前收')+metric('竞价低开',w.dn,'相对前收')+metric('昨日涨停开盘溢价',change(y.open),'按开盘价估算')}
+ ${metric('上涨占比 · '+w.n+' 只',pct(w.share),`上涨 ${w.up}　下跌 ${w.dn}　中位 ${change(w.mid)}`)}</div>`
+ $('brief').innerHTML=(x.auction?'按开盘价估算。连续竞价后再确认阶段和接力。':
+ `<b>接力反馈</b>　昨涨停 ${y.n} 只，开盘溢价 ${change(y.open)}，开盘至今 ${change(y.intra)}，${y.sealed} 只晋级。今日涨停 ${u} 只，跌停 ${g['今日跌停'].n} 只，炸板 ${f} 只，炸板率 ${pct(f+u?100*f/(f+u):null)}。`)+
+ (latest?`<p><b><a href="#ai">AI 研判</a> · ${safe(clock(latest.generated).slice(5,16))}</b>　${safe(latest.headline)}</p>`:'')
+ chart(x)
+ alerts(x)
+}
+function chart(x){
+ const daily=range==='days'
+ const points=daily?x.history.concat(x.market?[x.market]:[]):x.trail.filter(v=>v.cycle!=null)
+ const mobile=$('plot').clientWidth<500
+ const labels=points.map(v=>daily?v.day.slice(5):v.time)
+ plot.setOption({animation:false,tooltip:{trigger:'axis',confine:true,renderMode:'richText'},
+   legend:{left:0,top:9,itemHeight:8,itemWidth:13,textStyle:{fontSize:11}},
+   grid:{left:32,top:46,right:20,bottom:30},
+   xAxis:{type:'category',data:labels,boundaryGap:points.length<2,axisTick:{show:false},
+     axisLabel:{fontSize:11,hideOverlap:true,showMaxLabel:true,interval:Math.max(0,Math.ceil(labels.length/(mobile?4:8))-1)}},
+   yAxis:{min:0,max:100,interval:25,type:'value',splitLine:{lineStyle:{color:'#e1eae6'}}},
+   series:[['情绪','cycle','#285cad'],['赚钱','gain','#bf4435'],['亏钱','pain','#057959']].map(([name,k,color])=>({
+    name,type:'line',color,showSymbol:points.length<=20,symbolSize:5,lineStyle:{width:2.3,type:k==='pain'?'dashed':'solid'},data:points.map(v=>+fmt(v[k]))}))},true)
+ const turns=points.filter((v,i)=>i===0||v.phase!==points[i-1].phase).slice(-4)
+ $('caption').textContent=(daily?'阶段变化　':'日内有效采样 '+points.length+' 次　')+turns.map(v=>(daily?v.day.slice(5):v.time)+' '+v.phase).join(' → ')+
+ (x.auction?'　竞价不计分。':!daily&&points.length<2?'　仅显示已采集的时点。':'')+'　分值为相对强弱，盘中与历史收盘比较。'
+}
+function alerts(x){
+ const rows=mode==='events'?x.events:[...x.timeline].reverse()
+ $('alerts').innerHTML=(rows.length?rows.map(z=>`<div class="event">${z.time?'<time>'+safe(z.time)+'</time>':'<b>关注</b>'}<span>${safe(z.text)}</span></div>`).join(''):'<p>暂无符合规则的节点。</p>')+
+ '<small>首次观测按系统采集记录，晚启时仅有收盘快照。卡位需继续验证中军和跟涨股。</small>'
+}
+function line(values){
+ if(!values)return ''
+ const pts=values.map((v,i)=>`${i*11},${28-v*.26}`).join(' ')
+ return `<svg viewBox="0 0 100 30" role="img" aria-label="近十日热度 ${values.map(v=>fmt(v,0)).join('、')}"><path d="M0 15H100" stroke="#dbe5e1"/><polyline points="${pts}" stroke="#2867b0" stroke-width="2" fill="none"/></svg>`
+}
+function sectors(x){
+ const sets=x.auction?['竞价']:['主线','活跃热点','异动','前期热点','观察']
+ const list=k=>x.themes.filter(t=>k==='全部'||t.category===k)
+ if(!sets.includes(filter))filter='全部'
+ $('outline').innerHTML=sets.slice(0,4).map(k=>`<div><b>${k} · ${list(k).length}</b>${list(k).map(v=>safe(v.title)+' '+change(v.ret,'%',1)).join('　')||'暂无符合条件的组'}</div>`).join('')
+ $('filters').innerHTML=['全部',...sets].map(k=>`<button data-filter="${k}" class="${k===filter?'on':''}">${k} ${list(k).length}</button>`).join('')
+ $('themes').innerHTML=list(filter).map(z=>{
+   const c=z.candidate
+   const hand=c?`原领涨股 ${safe(z.leader.name)}${z.leader.limit?'跌停':''}，${safe(c.state)}${c.name?' · '+safe(c.name)+' '+change(c.newR)+'，其余 '+c.peers+' 只中 '+c.followers+' 只上涨':''}。`:'未触发接替观察。'
+   return `<details data-key="${safe(z.title)}"><summary class="sector">
+    <div><strong>${safe(z.title)}</strong><span>${safe(z.category)}　${change(z.ret)}</span></div>
+    <div>${z.previous?safe(z.previous)+' → ':''}${safe(z.phase)}<span>${safe(z.tag)}${z.streak?' · '+z.streak+' 天':''}</span></div>
+    <div>${z.nup} / ${z.n} 上涨<span>中军 ${change(z.cap)}</span></div>
+    <div>${safe(z.leader.name)} ${change(z.leader.pct)}<span>前十日领涨${z.leader.limit?' · 跌停':''}</span></div>
+    <div>${c?safe(c.state):z.best?safe(z.best.name):'待观察'}<span>${c?safe(c.name||'尚无候选'):z.best?'当日最强 '+change(z.best.pct):'开盘价代理'}</span></div>
+    <div>${line(z.series)}<span>热度 ${fmt(z.heat)} ${change(z.delta,'',1)}</span></div></summary>
+    ${x.auction?'':`<p>${hand} 前五日领涨股相对中军的涨幅差为 ${change(z.gap,' 个百分点',1)}，中军同期 ${change(z.cap5)}。${safe(z.tags.join('、'))}</p>`}
+    ${table(['成员','角色','开盘','涨跌','代码'],[...z.members].sort((a,b)=>(b.pct??-100)-(a.pct??-100)).map(s=>[safe(s.name),s.leader?'前十日领涨':s.cap?'中军':s.code===c?.new?'卡位候选':'组内',change(s.open),change(s.pct),safe(s.code)]))}
+    </details>`
+ }).join('')||'<p>当前没有符合条件的板块。</p>'
+ const boards=x.context.boards||x.context.lastBoards
+ $('outside').innerHTML='<p class="fine">领涨股按前十日累计涨幅选取，中军为剔除领涨后过去二十日平均成交额前三。小图为近十日热度，数字显示本次热度及较前收变化。固定分组允许交叉。</p>'+
+ (boards?`<details data-key="outside"><summary>全市场概念与行业榜 · ${x.context.boards?"":"上次采样 "}${safe(boards.concepts[0]?.time)}　${boards.concepts.slice(0,3).map(v=>safe(v.name)+' '+change(v.pct)).join('　')}</summary><div class="cols">${['concepts','industries'].map((k,i)=>table([i?'行业':'概念','涨跌','涨 / 跌','领涨'],boards[k].map(v=>[safe(v.name),change(v.pct),safe(v.up)+' / '+safe(v.down),safe(v.leader)]))).join('')}</div></details>`:'<small>外部板块排行暂缺。</small>')
+}
+function risk(x){
+ const g=x.groups,a=x.gaps
+ $('relay').innerHTML='<h2>接力与断板</h2>'+
+ table(['昨日梯队','数量','开盘','当前','开盘至今','封板','跌停'],['昨日涨停','昨日首板','昨日二板','昨日三板及以上','昨日炸板','昨日跌停'].map(k=>{
+   const v=g[k]
+   return [k,v.n,change(v.open),change(v.premium),change(v.intra),v.sealed,v.down]
+ }))+
+ `<small>沪深过滤风险警示股等后估算，共 ${x.count} 只。各梯队等权，盘中未封板仍可能回封。</small>
+ <details data-key="ladder"><summary>前排与晋级明细 · ${x.ladder.length} 只</summary>${table(['股票','昨日','当前','涨跌','开盘至今'],x.ladder.map(s=>[safe(s.name),s.y>0?s.y+' 板':'—',s.h?s.h+' 板':s.down?'跌停':s.failed?'炸板':'未封',change(s.r),change(s.intra)]))}</details>`
+ $('gap').innerHTML='<h2>高开兑现风险</h2>'+(x.auction?'<p>连续竞价后再看承接。</p>':
+ `<p>高开至少 3% 的 ${a.n} 只中，${a.negative} 只低于开盘价，${a.red} 只跌破前收，开盘至今平均 ${change(a.intra)}。</p>
+ ${table(['回落靠前','高开','当前','开盘至今'],a.examples.filter(v=>v.intra<0).slice(0,5).map(v=>[safe(v.name),change(v.open),change(v.pct),change(v.intra)]))}
+ <small>按高开幅度筛选，含风险警示股。结合消息发布时间检查是否有催化，价格本身无法证明利好兑现。</small>`)
+}
+
+function ai(s){
+ const rows=s.history,r=rows[0],checked=rows.filter(z=>z.review)
+ $('model').textContent=r?`${r.model} · ${clock(r.generated)} 生成`:'暂无研判'
+ $('schedule').textContent=Object.entries(s.schedule).map(([k,v])=>k+' '+v).join('，')+'。交易日按北京时间运行，临近定时研判时合并节点。事件间隔至少 10 分钟，每天最多 8 次。手动间隔 1 分钟，每天最多 12 次。'+
+ ' 今日已发起 '+s.used+' 次研判（含定时）。'
+ if(!r){$('analysis').textContent='等待首份研判。';$('records').innerHTML='';return}
+ const show=z=>Object.entries(z.text).map(([key,v])=>`<div><b>${safe(key)}</b>${safe(v)}</div>`).join('')
+ const unit=z=>z.metric==='情绪分数'?' 分':'%'
+ const base=z=>safe(z.metric)+' '+fmt(z.base,2)+unit(z)
+ const test=z=>z.review?`${z.review.hit?'符合':'偏离'} · ${safe(z.review.actual)} ${fmt(z.review.value,2)}${unit(z)}　${safe(z.review.day)} ${safe(z.review.time)}`:z.expired?'缺少到期样本，跳过':'待验证'
+ const stamp=z=>`行情 ${safe(z.quote)}　采集 ${safe(clock(z.sample))}　龙虎榜 ${z.board?safe(clock(z.board)):'无同期榜单'}　外部缺项 ${sources(z.missing)}`
+ $('analysis').innerHTML=`<p class="fine">${safe(r.reason)}　${stamp(r)}</p>
+ <div class="call">${base(r)} → <b>${safe(r.target)} · ${safe(r.prediction)}</b>　${test(r)}</div>
+ <div class="notes">${show(r)}</div>
+ ${rows[1]?'<p class="call"><b>上一份 · '+safe(clock(rows[1].generated))+'</b>　'+safe(rows[1].headline)+'　'+test(rows[1])+'</p>':''}`
+ $('records').innerHTML=`<h3>研判复核 · 已验证 ${checked.length} 次，方向符合 ${checked.filter(z=>z.review.hit).length} 次</h3>
+ <p class="fine">展示最近 100 次成功研判。同一时段的多次预测可能相关。相对基准变化达到 ±3 分或 ±3 个百分点记为转强或转弱，其余为持平。</p>
+ ${rows.map((z,i)=>`<details data-key="${safe(z.issued)}"><summary>${safe(clock(z.generated).slice(5,16))}　${safe(z.reason)} · ${safe(z.target)} ${safe(z.prediction)}　${test(z)}</summary><small>${stamp(z)}　${base(z)}</small>${i?'<div class="notes">'+show(z)+'</div>':'<p>本次研判详见上方。</p>'}</details>`).join('')}`
+}
+function flow(b){
+ const head='<div class="line"><h2>龙虎榜资金分歧</h2><a href="龙虎榜.html">逐股与席位买卖明细 ↗</a></div>'
+ if(!b){$('flow').innerHTML=head+'<p>当前行情日的榜单尚未同步，可在明细页查看此前披露。</p>';return}
+ const keys=['合计','机构专用','游资关联','股通']
+ $('flow').innerHTML=head+`<p class="fine">行情日 ${safe(b.day)} · ${safe(clock(b.time))} 更新 · 单日榜 ${b.n} 只 · 披露净额（万元）</p>
+ <div class="ticker">${keys.map(k=>'<span>'+k+' '+change(b.total[k],'',0)+'</span>').join('')}</div>
+ ${table(['股票',...keys],b.picks.slice(0,6).map(s=>[`<a href="龙虎榜.html?code=${encodeURIComponent(s.code)}">${safe(s.name)}</a>`,...keys.map(k=>change(s[k],'',0))]))}
+ <details data-key="seats"><summary>同日涉及多只股票的营业部</summary>${b.seats.map(v=>`<p>${safe(v.name)}　${change(v.net,' 万元')}<br><small>${safe(v.stocks)}</small></p>`).join('')||'暂无'}</details>
+ <small>优先展示固定组入榜股。含单边记录，缺项用 — 表示。游资关联仅为历史标签，机构专用为匿名类别。</small>`
+}
+function sources(missing){
+ const names={boards:'概念行业榜',world:'海外行情',news:'快讯',notices:'公告'}
+ return missing?missing.map(k=>names[k]||'其他').join('、')||'无':'未记录'
+}
+function news(c){
+ function link(z){
+   const valid=/^https:\/\/(finance|data)\.eastmoney\.com\//.test(z.url)
+   const text=`<small>${safe(z.time.slice(5,16))} ${z.tracked?'观察股':''}</small>${safe(z.title)}`
+   return valid?`<a href="${safe(z.url)}" target="_blank" rel="noopener noreferrer">${text}</a>`:`<p>${text}</p>`
+ }
+ $('news').innerHTML=`<div class="line"><h2>外围与消息催化</h2><small>${safe(clock(c.time))} 采集 · 缺项 ${sources(c.missing)}</small></div>
+ <div class="ticker">${(c.world||[]).map(z=>`<span>${safe(z.name)} ${change(z.pct)} <small>${safe(z.zone)} ${safe(z.time.slice(5))}</small></span>`).join('')}</div>
+ <div class="cols">${['news','notices'].map((k,i)=>`<div><h3>${i?'重点公告':'市场快讯'}</h3><div class="feeds">${c[k]?.map(link).join('')||'暂缺'}</div></div>`).join('')}</div>
+ <small>公告优先展示观察股，采样范围有限。消息按公开时间列示，盘后信息仅用于后续观察。</small>`
+}
+function render(s){
+ const x=s.market
+ $('review').disabled=!!(posting||s.busy||s.refresh)
+ $('progress').textContent=[s.busy?'模型研判中 · '+s.busy:s.refresh,notice,'页面自动同步，普通刷新不调用模型。'].filter(Boolean).join('　')
+ $('errors').textContent=[s.error,s.modelError].filter(Boolean).join('　')
+ if(!x){data=s;$('stamp').textContent='等待有效行情';return}
+ if(s.received===data?.received&&s.history[0]?.generated===data?.history[0]?.generated&&x.sample===data?.market?.sample&&s.busy===data?.busy)return
+ const open=new Set([...document.querySelectorAll('details[open][data-key]')].map(d=>d.dataset.key))
+ data=s
+ overview(x,s.history[0]);sectors(x);risk(x);ai(s);flow(x.board);news(x.context)
+ document.querySelectorAll('details[data-key]').forEach(d=>d.open=open.has(d.dataset.key))
+}
+function tabs(id,key,fn){
+ $(id).addEventListener('click',e=>{
+   const v=e.target.dataset[key]
+   if(!v||!data?.market)return
+   $(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.target))
+   fn(v,data.market)
+ })
+}
+tabs('filters','filter',(v,x)=>{filter=v;sectors(x)})
+tabs('mode','mode',(v,x)=>{mode=v;alerts(x)})
+tabs('range','range',(v,x)=>{range=v;chart(x)})
+async function sync(){
+ if(loading||posting)return
+ loading=true
+ $('read').disabled=true
+ $('review').disabled=true
+ clearTimeout(timer)
+ try{
+   const r=await fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)})
+   if(!r.ok)throw Error(String(r.status))
+   render(await r.json())
+ }catch(e){
+   $('errors').textContent='同步失败，显示上一次成功读取的数据。请检查网络和登录状态。'
+   console.error(e)
+ }finally{
+   loading=false
+   $('read').disabled=false
+   $('review').disabled=!!(posting||data?.busy||data?.refresh)
+   timer=setTimeout(sync,data?.busy||data?.refresh?2500:20000)
+ }
+}
+$('read').onclick=()=>{notice='';sync()}
+$('review').onclick=async()=>{
+ posting=true
+ $('review').disabled=true
+ $('progress').textContent='正在提交…'
+ try{
+   const r=await fetch('api/analyze',{method:'POST',headers:{'X-Lao-Action':'review'},signal:AbortSignal.timeout(12000)})
+   notice=r.ok?'':(await r.json()).message||'未能提交'
+ }catch{notice='未确认提交结果，请先同步看板。'}
+ finally{posting=false;await sync()}
+}
+window.addEventListener('resize',()=>plot.resize())
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+sync()

@@ -49,16 +49,23 @@ def target(t,market,open_today):
 def score(records,market):
     if market["auction"] or market["time"] not in ("11:30","15:00"):return
     for item in records:
-        if item.get("review"):continue
+        if item.get("review") or item.get("expired"):continue
         d=item["issued"][:10]
         same=market["day"]==d
         valid={"当日午收":same and market["time"]=="11:30",
                "当日收盘":same and market["time"]=="15:00",
                "下一交易日收盘":market["day"]>d and market["prior"]<=d and market["time"]=="15:00"}
-        if not valid[item["target"]]:continue
+        if not valid[item["target"]]:
+            if (same and market["time"]=="15:00" and item["target"]=="当日午收") or (
+                market["day"]>d and (item["target"]!="下一交易日收盘" or market["prior"]>d)):
+                item["expired"]=True
+            continue
+        if item.get("generated",item["issued"])[:16]>=market["day"]+"T"+market["time"]:
+            item["expired"]=True
+            continue
         value=METRICS[item["metric"]](market)
         if value is None:continue
-        delta=round(value-item["base"],2)
+        delta=round(value-item["base"],4)
         actual=direction(delta,item["metric"])
         item["review"]=dict(day=market["day"],time=market["time"],value=value,delta=delta,
                             actual=actual,hit=actual==item["prediction"])
@@ -86,13 +93,18 @@ def summary(m):
                   梯队=m["ladder"][:15],接力={k:m["groups"][k] for k in ["昨日涨停","昨日三板及以上","今日涨停","今日跌停","今日炸板","高位断板"]},
                   快讯=without_url(c.get("news",[])[:14]),公告=without_url(c.get("notices",[])[:12]),
                   海外=c.get("world"),题材=c.get("boards",{}).get("concepts",[])[:7],
-                  缺失=c["missing"],盘中轨迹=m.get("trail",[])[-6:])
+                  今日已观测节点=m.get("timeline",[])[-12:],缺失=c["missing"],盘中轨迹=m.get("trail",[])[-6:])
     return result
 
 
 def assess(m,reason,records,open_today):
     issued=now()
     goal=target(issued,m,open_today)
+    if m["day"]==str(issued.date()):
+        if goal=="下一交易日收盘" and m["time"]!="15:00":
+            raise ValueError("等待实际收盘")
+        if m["time"]>issued.strftime("%H:%M"):
+            raise ValueError("行情时间超前")
     metric="上涨占比" if m["auction"] or goal=="当日午收" else "情绪分数"
     base=METRICS[metric](m)
     facts=summary(m)
@@ -111,7 +123,7 @@ def assess(m,reason,records,open_today):
             "总判断说明哪种短线行为赚钱或亏钱。竞价仅是开盘价代理，盘前用上次收盘，区分行情日期、消息时间和预测时点。"
             "关注高开低走、利好兑现、老龙补跌和卡位能否带动中军及跟涨。gaps是高开至少3%组，negative为低于开盘价，red为低于前收。"
             "不将涨幅反推为新闻，不把盘后催化当盘中原因。不得虚构题材、事实、资金意图、概率、账户身份或发出交易指令。"
-            "board仅为单日榜披露净额，单位万元，包含单边披露，关联标签仅供参考。缺榜明确写未披露，缺前次明确写无可复核记录。"
+            "board仅为单日榜披露净额，单位万元，包含单边披露，关联标签仅供参考。缺榜明确写本次无同日榜数据，缺前次明确写无可复核记录。"
             "只复核已到期的判断，尚未到期给出维持或修正原因。明确区分活跃热点、异动、主线与前期热点，转强转弱条件可观测。")
     token=(Path(os.environ["CREDENTIALS_DIRECTORY"])/"relay").read_text().strip()
     response=relay("chat/completions",token,dict(model=DEFAULT_MODEL,stream=False,
@@ -125,8 +137,11 @@ def assess(m,reason,records,open_today):
         raise ValueError("返回字段不完整")
     pred=result["预测方向"]
     if pred not in ["转强","转弱","持平"]:raise ValueError("方向无效")
-    return dict(issued=issued.isoformat(timespec="seconds"),generated=now().isoformat(timespec="seconds"),
+    completed=now()
+    if issued.date()!=completed.date() or target(completed,m,open_today)!=goal:
+        raise ValueError("已跨验证时点")
+    return dict(issued=issued.isoformat(timespec="seconds"),generated=completed.isoformat(timespec="seconds"),
         quote=m["day"]+" "+m["time"],sample=m["sample"],reason=reason,model=DEFAULT_MODEL,
         target=goal,metric=metric,base=base,prediction=pred,headline=result["总判断"],
         text={k:result[k] for k in FIELDS},board=m["board"] and m["board"]["time"],
-        facts=facts)
+        missing=m["context"]["missing"],facts=facts)

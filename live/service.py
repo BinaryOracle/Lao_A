@@ -19,7 +19,7 @@ STATE=Path(os.getenv("LIVE_STATE","/var/lib/lao-a-live"))
 PUBLIC=Path(os.getenv("PUBLIC_DIR","/var/www/lao-a"))
 SLOTS={"08:30":"盘前预判","09:25":"开盘竞价","09:35":"开盘验证","10:00":"早盘研判",
        "11:30":"午间复盘","13:30":"午后研判","14:30":"尾盘预判","15:05":"收盘复盘",
-       "17:35":"龙虎榜复盘","21:30":"次日推演"}
+       "17:37":"龙虎榜复盘","21:30":"次日推演"}
 LOCK=threading.RLock()
 SCAN=threading.Lock()
 MODEL=ThreadPoolExecutor(1)
@@ -161,7 +161,7 @@ def run(t,manual=False,boot=False):
             slot,label=due(t) if p["today"] else ("","")
             ctrl=controls(d)
             scheduled=bool(slot and slot not in ctrl["done"])
-            if not (boot or manual or scheduled or p["active"] or
+            if not (boot or manual or scheduled or p["active"] or t.strftime("%H:%M")=="00:01" or
                     (p["today"] and t.strftime("%H:%M") in ("16:37","17:07","17:37","18:37"))):
                 return
             base=read(STATE/"daily"/(p["prior"]+".json.gz"))
@@ -169,38 +169,54 @@ def run(t,manual=False,boot=False):
                 raise ValueError("缺少前一交易日收盘基线 "+p["prior"]+"，暂停推算")
             with LOCK:
                 old=LATEST
-            q,clock=quotes(base,day,p["auction"])
-            x,nxt=evaluate(base,q,clock,day,p["auction"])
-            if day<d and not nxt:raise ValueError("前收行情不完整")
+            if day<d and old and old["day"]==day and old["time"]=="15:00":
+                x,nxt=dict(old),None
+                x["cachedClose"]=True
+            else:
+                q,clock=quotes(base,day,p["auction"])
+                x,nxt=evaluate(base,q,clock,day,p["auction"])
+                if not p["auction"] and day==d and x["time"]>t.strftime("%H:%M"):
+                    raise ValueError("交易时间已变化，等待下一轮")
+                x["sample"]=now().isoformat(timespec="seconds")
+            if day<d and not nxt and not x.get("cachedClose"):raise ValueError("前收行情不完整")
             if old and old["day"]==day and old["time"]>x["time"]:
                 raise ValueError("行情时间回退，保留上一版")
             if nxt and (day<d or t.strftime("%H:%M")>="15:00"):
                 store(STATE/"daily"/(day+".json.gz"),nxt)
-            x["sample"]=now().isoformat(timespec="seconds")
             x["stage"]=p["stage"]
             x["events"]=events(x,old)
             recent=old and old["day"]==day
             trail=old.get("trail",[]) if recent else []
             x["trail"]=[r for r in trail if r["time"]<x["time"]]+[minute_point(x)]
-            firsts=set(ctrl["seen"])
+            firsts=set(ctrl["seen"]) if day==d else {e["id"] for e in x["events"]}
             new=[e for e in x["events"] if e["id"] not in firsts]
             past=old.get("timeline",[]) if recent else []
             x["timeline"]=(past+[dict(e,time=x["time"]) for e in new if e["id"] not in {i["id"] for i in past}])[-100:]
             x["board"]=board_summary(PUBLIC,day)
-            if slot=="17:35" and not x["board"] and t.strftime("%H:%M")<"17:41":scheduled=False
+            if slot=="17:37" and t.strftime("%H:%M")<"17:43":
+                scheduled=scheduled and bool(x["board"] and x["board"]["time"][11:16]>="17:35")
+            if slot and "09:30"<=slot<"15:00" and x["time"]<slot:scheduled=False
             if slot=="11:30" and x["time"]!="11:30":scheduled=False
             if slot=="15:05" and x["time"]!="15:00":scheduled=False
-            trigger=bool(new and p["active"] and not boot and "09:30"<=x["time"]<"15:00" and
+            queued=[e for e in ctrl.get("pending",[]) if e["id"] in {v["id"] for v in x["events"]}]
+            if day==d and p["active"] and not boot:
+                queued.extend(new)
+            trigger=bool(queued and p["active"] and not boot and "09:30"<=x["time"]<"15:00" and
                          not ("09:25"<=t.strftime("%H:%M")<"09:30"))
             # Merge events into the next scheduled review if it is imminent.
             if trigger and any(0<=int(h[:2])*60+int(h[3:])-t.hour*60-t.minute<=2 for h in SLOTS):
                 trigger=False
-            fresh_context=manual or scheduled or trigger or not recent or boot or t.minute%5==0
+            if trigger and (t.timestamp()-ctrl["lastEvent"]<600 or ctrl["calls"]["event"]>=8):
+                trigger=False
+            fresh_context=manual or scheduled or trigger or not recent or boot or t.minute%5==0 or (
+                old and old.get("auction") and not x["auction"])
             if fresh_context:
                 x["context"]=context(day,set(base["names"])|{v["s"] for v in x["ladder"]},not p["auction"])
-            else:x["context"]=old["context"]
+            else:x["context"]=dict(old["context"])
             x["context"]["news"]=x["context"].get("news",[])[:25]
             if x["auction"]:x["context"].pop("boards",None)
+            if fresh_context and "boards" in x["context"]["missing"] and recent:
+                x["context"]["lastBoards"]=old["context"].get("boards") or old["context"].get("lastBoards")
             with LOCK:
                 if boot or manual or scheduled or trigger or not p["active"]:
                     logging.info("sample %s %s %s n=%s board=%s missing=%s",day,x["time"],p["stage"],
@@ -211,14 +227,20 @@ def run(t,manual=False,boot=False):
                 LATEST=x
                 store(STATE/"latest.json",x)
                 ERROR=""
-                ctrl["seen"]=sorted(firsts|{e["id"] for e in new})
-                if new:store(STATE/"control.json",ctrl)
+                if day==d:ctrl["seen"]=sorted(firsts|{e["id"] for e in new})
+                pending=queued if day==d and x["time"]<"15:00" else []
+                if new or ctrl.get("pending",[])!=pending:
+                    ctrl["pending"]=pending
+                    store(STATE/"control.json",ctrl)
                 if manual or scheduled or trigger:
-                    why="手动深度研判" if manual else label if scheduled else "节点 · "+new[0]["text"]
+                    why="手动深度研判" if manual else label if scheduled else "节点 · "+queued[0]["text"]
                     kind="manual" if manual else "timer" if scheduled else "event"
                     if BUSY:
                         if manual:FAIL="已有研判正在生成"
-                    elif reserve(kind,slot if scheduled else "",d,t.timestamp()):
+                    elif reserve(kind,slot if scheduled and not manual else "",d,t.timestamp()):
+                        if ctrl.get("pending"):
+                            ctrl["pending"]=[]
+                            store(STATE/"control.json",ctrl)
                         BUSY=why
                         FAIL=""
                         MODEL.submit(analyze,x,why,p["today"])
@@ -242,7 +264,7 @@ def scheduler():
         hm=t.strftime("%H:%M")
         if key!=LAST and (boot or t.second>=5):
             LAST=key
-            if boot or due(t)[0] or "09:25"<=hm<="11:31" or "13:00"<=hm<="15:05" or hm in ("16:37","17:07","17:37","18:37"):
+            if boot or hm=="00:01" or due(t)[0] or "09:25"<=hm<="11:31" or "13:00"<=hm<="15:05" or hm in ("16:37","17:07","17:37","18:37"):
                 run(t,boot=boot)
             boot=False
         time.sleep(1)
@@ -295,6 +317,10 @@ def main():
     LATEST=read(STATE/"latest.json")
     HISTORY=read(STATE/"history.json",[])
     CONTROL=read(STATE/"control.json",{})
+    for record in HISTORY[-100:]:
+        if "missing" not in record:
+            key=record["issued"][:19].replace(":","-")+".json.gz"
+            record["missing"]=read(STATE/"evidence"/key,{}).get("缺失")
     state()
     sock=Path(os.getenv("LIVE_SOCKET","/run/lao-a-live/app.sock"))
     if sock.is_socket():sock.unlink()

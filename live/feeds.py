@@ -32,7 +32,7 @@ def sessions(date):
     if not any(x["jyrq"]==date and str(x["jybz"]) in ("0","1") for x in rows):
         raise ValueError("交易日历不完整")
     dates=sorted({x["jyrq"] for x in rows if str(x["jybz"])=="1" and x["jyrq"]<=date})
-    if len(dates)<2:
+    if len(dates)<3:
         raise ValueError("交易日序列过短")
     return dates[-3:]
 
@@ -91,6 +91,16 @@ def quotes(seed,date,auction=False):
     middle=clocks[len(clocks)//2]
     t=now()
     hm=t.strftime("%H%M")
+    if date==t.date().isoformat():
+        stamp=datetime.strptime(day+middle,"%Y%m%d%H%M%S").replace(tzinfo=TZ)
+        if stamp>t+timedelta(seconds=60):
+            raise ValueError("行情时间超前")
+        if auction and (middle>="093000" or hm>="0930"):
+            raise ValueError("已超出集合竞价时段")
+        if "0933"<=hm<"1130" and middle>="113000" or "1300"<=hm<"1500" and middle>="150000":
+            raise ValueError("行情时点与交易阶段不符")
+        if "1132"<=hm<"1300" and middle<"113000":
+            raise ValueError("午间报价尚未到齐")
     if date==t.date().isoformat() and not auction:
         if hm>="1502" and middle<"150000":
             raise ValueError("收盘价尚未到齐")
@@ -128,7 +138,7 @@ def news(t):
     out=[]
     for x in r["data"]["fastNewsList"]:
         stamp=x["showTime"][:19]
-        if str((t-timedelta(hours=24)).date())<=stamp[:10] and stamp<=t.strftime("%Y-%m-%d %H:%M:%S"):
+        if (t-timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")<=stamp and stamp<=t.strftime("%Y-%m-%d %H:%M:%S"):
             if not re.fullmatch(r"\d+",str(x["code"])):continue
             out.append(dict(time=stamp,title=(x.get("title") or x.get("summary") or "")[:115],
                             url="https://finance.eastmoney.com/a/"+str(x["code"])+".html"))

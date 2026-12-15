@@ -168,7 +168,7 @@ def events(x,prev=None):
     for r in x["themes"]:
         title=r["title"]
         leader=r["leader"]
-        if leader["limit"]:add("floor"+title,title+" · 昨日领涨股"+leader["name"]+"跌停")
+        if leader["limit"]:add("floor"+title,title+" · 前十日领涨股"+leader["name"]+"跌停")
         if r["tag"] in ("龙头补跌","中军掉队"):add("break"+title,title+" · "+r["tag"])
         if r["candidate"] and r["candidate"].get("name"):
             z=r["candidate"]
