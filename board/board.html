@@ -10,7 +10,7 @@
 </div></header>
 <main>
 <div class="line title"><h1>龙虎榜<span>热点股与席位动向</span></h1><div class="line"><label>披露日 <select id="date"></select></label><button id="latest">最新</button></div></div>
-<div id="notice"></div><div id="metrics"></div>
+<div id="notice"></div><button type="button" role="status" id="archiveStatus"></button><div id="metrics"></div>
 <div class="story"><section><div class="line"><h2>席位净额走势</h2><small class="legend">单日榜　<i></i>净买　<i></i>净卖</small></div><div id="chart"></div></section>
 <section><div class="line"><h2>当日线索</h2><small>点击查看明细</small></div><div id="focus"></div></section></div>
 <section id="panel">
@@ -28,6 +28,8 @@
 </section>
 </main>
 <dialog id="drawer" aria-labelledby="detailTitle"><div class="line"><h2 id="detailTitle"></h2><button id="close">关闭 ×</button></div><div id="body"></div></dialog>
-<script>const B=/*PAYLOAD*/;
+<script type="application/json" id="dataset">/*PAYLOAD*/</script>
+<script>const B=JSON.parse(document.getElementById('dataset').textContent);
+document.getElementById('dataset').remove();
 /*CODE*/</script>
 </body></html>

@@ -107,7 +107,7 @@ function home(){
  (live()?go(3,'急跌与候选股分时'):'')+'</div></div>'+
  '<div class="idx">'+D[day][10].map(([v,r],i)=>'<span>'+B.idx[i]+' '+fmt(v,2)+' '+paint(r)+'</span>').join('')+'</div>'+
  breakFocus()+evidence()+decEvidence()+aiBlock()+allThemes()+externalBoards()+calendar()
- emotion();drawTape()
+ if(window.echarts){emotion();drawTape()}
  if($('cal'))$('cal').scrollLeft=$('cal').scrollWidth
 }
 function externalBoards(){

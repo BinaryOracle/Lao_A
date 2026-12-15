@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#113637">
 <title>老 A · 短线盘面</title>
-<link rel="stylesheet" href="live.css?v=2">
-<script defer src="echarts.min.js"></script>
-<script defer src="live.js?v=2"></script>
+<script>window.firstState=fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)}).catch(()=>null)</script>
+<link rel="stylesheet" href="live.css?v=3">
+
+<script defer src="live.js?v=3"></script>
 </head>
 <body>
 <header><div class="wrap line">

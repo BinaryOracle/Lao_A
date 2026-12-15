@@ -5,7 +5,7 @@ const explain=x=>x.h?(x.h===1?'首板':x.h+' 连板')+(x.flat?' · 一字':x.bac
 const yesterday=x=>x.y>0?x.y+' 板':x.y===0?'炸板':x.y===-1?'跌停':'—'
 const stockList=()=>P.filter(filters[boardFilter][1]).sort((a,b)=>boardFilter===15?b.amt-a.amt:boardFilter===13?a.dd-b.dd:boardFilter===14?b.rise-a.rise:boardFilter===0||boardFilter===2?b.y-a.y||b.r-a.r:b.amt-a.amt)
 const obsTime=()=>[...new Set(P.filter(x=>x.first).map(x=>x.observed||B.extra.clock[2].slice(0,4)))].sort().map(s=>s.slice(0,2)+':'+s.slice(2)).join('、')
-function setStock(i){boardFilter=i;ladderList();lucide.createIcons()}
+function setStock(i){boardFilter=i;ladderList();window.lucide?.createIcons()}
 function exportLadder(){excel([['代码',...cols],...stockList().map(x=>[x.s,x.name,yesterday(x),explain(x),x.r,x.open,x.intra,x.dd,x.rise,x.amt,x.first,x.h?x.lastSeal:''])],dates[L]+filters[boardFilter][0])}
 function ladderList(){
  let list=stockList()

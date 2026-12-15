@@ -8,6 +8,7 @@ from collections import defaultdict, Counter
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from webview import page as render_page
 from ledger import amounts, normalize, DAILY, INST, TAGGED, CHANNEL, SPECIAL
 from source import (HERE, CST, calendar, directory, dumps, fetch, get, load,
                     read_cache, save_cache, write)
@@ -157,19 +158,14 @@ def tables(days):
     return [csv_text(a) for a in (stocks, detail, seats)]
 
 
-def publish(days, info, out):
+def publish(days, info, out, web=False):
     d = days[-1]
     meta = dict(day=d["day"], asof=d["fetched"], count=d["raw"], labels=info["asof"],
                 codes=len({z["c"] for z in d["lists"]}), watch=len(d["stocks"]),
                 single=sum(z["kind"] == DAILY for z in d["lists"]), sz=d["sz"], warnings=d["warnings"])
     if (out/"status.json").exists() and load(out/"status.json")["day"] > d["day"]:
         raise ValueError("历史日期请使用单独的输出目录")
-    template = (HERE/"board.html").read_text(encoding="utf8")
-    payload = dumps(dict(days=days, meta=meta)).replace("<", r"\u003c")
-    page = template.replace("/*STYLE*/", (HERE/"board.css").read_text(encoding="utf8"))
-    page = page.replace("/*CODE*/", (HERE/"board.js").read_text(encoding="utf8")).replace("/*PAYLOAD*/", payload)
-    if "/*PAYLOAD*/" in page or len(page) < len(payload):
-        raise ValueError("页面生成失败")
+    page = render_page(days,meta,out,web)
     for name, content in zip(FILES, tables(days)):
         write(out/name, content)
     write(out/PAGE, page)
@@ -181,6 +177,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", type=Path, default=Path("state"))
     ap.add_argument("--out", type=Path, default=Path("public"))
+    ap.add_argument("--web", action="store_true")
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--as-of", type=date.fromisoformat)
     args = ap.parse_args()
@@ -218,7 +215,7 @@ def main():
         data = snapshots(days, args.state, info, args.offline)
         if not info["labels"]:
             data[-1]["warnings"].append("名录暂不可用，游资关联缺失")
-        publish(prepare(data, load(HERE/"watch.json")), info, args.out)
+        publish(prepare(data, load(HERE/"watch.json")), info, args.out, args.web)
 
 
 if __name__ == "__main__":

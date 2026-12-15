@@ -72,7 +72,7 @@ if '--pack' in sys.argv:
         if not (board/'update.py').exists(): board=base/'board'
         if (board/'update.py').exists():
             for f in sorted(board.iterdir()):
-                if f.name in {'update.py','ledger.py','source.py','watch.json','board.html','board.css','board.js'}:
+                if f.name in {'update.py','ledger.py','source.py','watch.json','board.html','board.css','board.js','webview.py'}:
                     z.write(f,'pulse/board/'+f.name)
         if report.exists(): z.write(report,'pulse/A股短线生态与利好兑现研究.md')
     archive.with_suffix('.partial').replace(archive)

@@ -77,3 +77,13 @@ sudo systemctl reload nginx
 使用已有 HTTPS 虚拟主机和独立网页认证。新增 9001 入口时，替换 deploy/port.conf.in 的监听地址与证书路径占位符，安装到 /etc/nginx/conf.d/lao-a-port.conf，检查配置后再平滑重载。按访问来源配置云端 TCP 9001 入站。后端仅监听 /run/lao-a-live/app.sock。认证后的 GET /lao-a/api/state 读取状态，POST /lao-a/api/analyze 需同源和 X-Lao-Action 请求头值 review。网页、API 和下载共用认证。保留历史研究页和龙虎榜页。
 
 日常升级从 main 快进拉取，重新安装静态文件、配置和服务单元，重启 lao-a-live，验证 Nginx 配置后加载。无需重复导入基线。收盘基线自动滚动，缺失前一完整交易日时暂停，需恢复相应归档或重新导出基线，避免跨缺口计算。通过 `python3 -B -m unittest discover -s tests` 运行单元测试。
+
+## 网页加载与历史文件
+
+线上从轻量页面开始。龙虎榜定时器使用 board/update.py 的 --web 选项，先发布按内容命名的 history-*.json，再替换当天页面。默认命令仍生成独立离线页面。研究站使用完整离线快照作为输入，可用以下命令生成网页、历史分片和图表资源。
+
+```sh
+python3 -B radar/web.py /path/to/完整快照.html /var/www/lao-a
+```
+
+发布目录需要配置 deploy/lao-a.nginx 中的登录保护、压缩与私有缓存。实时行情从 api/state 单独获取，页面本身每次重新验证。更新 live.js 和 live.css 时同步更新 live.html 的版本参数。完整离线研究快照保存在网页目录之外，下次构建仍需使用它。发布时保留仍有浏览器会话引用的历史分片。测试拆分加载、快速切换和历史缺失重试可使用 node tests/web.cjs 配合两张线上版页面和配套资源所在的目录。

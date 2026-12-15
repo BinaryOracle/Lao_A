@@ -43,6 +43,7 @@ const {chromium}=require("playwright"), path=require("path"), assert=require("no
   assert.equal(codes.length,new Set(codes).size)
   assert.equal(codes.length,Number((await toggle.locator('.quantity').innerText()).split(' ')[0]))
   await page.fill('#query',codes.at(-1))
+  await page.waitForFunction(()=>!document.getElementById('table').hasAttribute('aria-busy'))
   assert.equal(await rows.count(),1)
   await page.fill('#query','机构专用')
   await click('#table .jump')

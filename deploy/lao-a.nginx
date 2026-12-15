@@ -29,6 +29,23 @@ location ^~ /lao-a/ {
         application/json json;
     }
     gzip on;
-    gzip_types text/csv application/json;
+    gzip_types text/css application/javascript text/csv application/json;
+    gzip_vary on;
+    gzip_comp_level 5;
+    # The enclosing location keeps authentication on CSS and JS too.
+    location ~ ^/lao-a/(?:echarts\.min\.js|lucide\.min\.js|live\.(?:css|js))$ {
+        limit_except GET { deny all; }
+        add_header Cache-Control "private, max-age=86400";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location ~ "^/lao-a/(?:history|research)-[a-f0-9]{16}\.json$" {
+        limit_except GET { deny all; }
+        add_header Cache-Control "private, max-age=3600, must-revalidate";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
     gzip_min_length 1024;
 }

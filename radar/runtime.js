@@ -13,6 +13,7 @@ function method(){
  '<h2>数据来源与解读</h2><p>腾讯证券行情及分时、东方财富日线与板块榜、MoneyTree 日行情、Hugging Face 上 panxy1019/qtrade 年度日行情、lutaoyan/quant-data 逐日筛选表。GPT 通过指定中转站读取结构化公开行情，返回的模型标识由服务方提供。历史日仅使用规则诊断。样本内阈值用于复盘，未证明交易收益，未考虑流动性、费用及成交限制。</p></div>'
 }
 function render(){
+ if(window.pendingView?.(tab,day,L))return
  charts.forEach(c=>c.dispose());charts=[]
  $('nav').innerHTML=navOrder.map(i=>'<button onclick="move('+i+')" class="'+(tab===i?'on':'')+'">'+tabs[i]+'</button>').join('')
  const current=$('nav').querySelector('.on')
@@ -22,7 +23,11 @@ function render(){
  $('stamp').textContent=dates[L]+' '+B.tm+' '+(B.partial?'盘中快照':'收盘快照')
  $('foot').textContent='北京时间 · 快照不自动更新 · 涨跌停与连板为筛选样本估算 · 仅供复盘研究'
  ;[home,group,dist,minutes,method,earnings,historyPage,ladder,research][tab]()
- lucide.createIcons()
+ window.lucide?.createIcons()
 }
-window.addEventListener('resize',()=>charts.forEach(c=>c.resize()))
+let resizing
+window.addEventListener('resize',()=>{
+ cancelAnimationFrame(resizing)
+ resizing=requestAnimationFrame(()=>charts.forEach(c=>c.resize()))
+})
 render()

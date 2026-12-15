@@ -8,7 +8,22 @@ const clock=t=>t?t.replace('T',' ').slice(0,19):'—'
 const table=(heads,rows)=>`<div class="scroll"><table><thead><tr>${heads.map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`
 const metric=(name,value,detail)=>`<div><small>${name}</small><div class="large">${value}</div><small>${detail}</small></div>`
 const delta=n=>`<span>${change(n,'',1)}</span>`
-const plot=echarts.init($('plot'))
+let plot,chartLoading=false
+function loadChart(){
+ if(chartLoading)return
+ chartLoading=true
+ const lib=document.createElement('script')
+ lib.src='echarts.min.js'
+ lib.onload=()=>{
+  plot=echarts.init($('plot'))
+  if(data?.market)chart(data.market)
+ }
+ lib.onerror=()=>{
+  chartLoading=false
+  $('plot').textContent='图表暂时不可用，点击上方时间范围重试。'
+ }
+ document.head.append(lib)
+}
 let allThemes=false
 let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice=''
 function overview(x,latest){
@@ -31,6 +46,7 @@ function overview(x,latest){
  alerts(x)
 }
 function chart(x){
+ if(!plot){loadChart();return}
  const daily=range==='days'
  const points=daily?x.history.concat(x.market?[x.market]:[]):x.trail.filter(v=>v.cycle!=null)
  const mobile=$('plot').clientWidth<500
@@ -245,9 +261,17 @@ function render(s){
  $('errors').textContent=[s.error,s.modelError].filter(Boolean).join('　')
  if(!x){data=s;$('stamp').textContent='等待有效行情';return}
  if(s.received===data?.received&&s.history[0]?.generated===data?.history[0]?.generated&&x.sample===data?.market?.sample&&s.busy===data?.busy)return
- const open=new Set([...document.querySelectorAll('details[open][data-key]')].map(d=>d.dataset.key))
+ const prev=data
  data=s
- overview(x,s.history[0]);sectors(x);risk(x);ai(s);flow(x.board);news(x.context)
+ const fresh=x.sample!==prev?.market?.sample||x.stage!==prev?.market?.stage
+ const analysis=JSON.stringify(s.history)!==JSON.stringify(prev?.history)
+ if(!fresh&&!analysis&&s.used===prev?.used&&x.context.time===prev?.market?.context.time&&x.board?.time===prev?.market?.board?.time)return
+ const open=new Set([...document.querySelectorAll('details[open][data-key]')].map(d=>d.dataset.key))
+ if(fresh||analysis)overview(x,s.history[0])
+ if(fresh){sectors(x);risk(x)}
+ if(analysis||s.used!==prev?.used)ai(s)
+ if(!prev?.market||x.board?.time!==prev.market.board?.time)flow(x.board)
+ if(x.context.time!==prev?.market?.context.time)news(x.context)
  document.querySelectorAll('details[data-key]').forEach(d=>d.open=open.has(d.dataset.key))
  if($('finder').open)searchMarket()
 }
@@ -262,14 +286,15 @@ function tabs(id,key,fn){
 tabs('filters','filter',(v,x)=>{filter=v;allThemes=false;sectors(x)})
 tabs('mode','mode',(v,x)=>{mode=v;alerts(x)})
 tabs('range','range',(v,x)=>{range=v;chart(x)})
-async function sync(){
+async function sync(manual=false){
  if(loading||posting)return
  loading=true
- $('read').disabled=true
- $('review').disabled=true
+ if(manual)$('read').disabled=true
  clearTimeout(timer)
  try{
-   const r=await fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)})
+   const initial=window.firstState
+   window.firstState=null
+   const r=(initial&&await initial)||await fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)})
    if(!r.ok)throw Error(String(r.status))
    render(await r.json())
  }catch(e){
@@ -279,10 +304,10 @@ async function sync(){
    loading=false
    $('read').disabled=false
    $('review').disabled=!!(posting||data?.busy||data?.refresh)
-   timer=setTimeout(sync,data?.busy||data?.refresh?2500:20000)
+   if(!document.hidden)timer=setTimeout(sync,data?.busy||data?.refresh?2500:20000)
  }
 }
-$('read').onclick=()=>{notice='';sync()}
+$('read').onclick=()=>{notice='';sync(true)}
 $('review').onclick=async()=>{
  posting=true
  $('review').disabled=true
@@ -293,6 +318,10 @@ $('review').onclick=async()=>{
  }catch{notice='未确认提交结果，请先同步看板。'}
  finally{posting=false;await sync()}
 }
-window.addEventListener('resize',()=>plot.resize())
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+let lastWidth=0
+new ResizeObserver(([entry])=>{
+ const w=entry.contentRect.width
+ if(w&&w!==lastWidth){lastWidth=w;plot?.resize()}
+}).observe($('plot'))
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else sync()})
 sync()

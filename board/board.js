@@ -1,5 +1,30 @@
 'use strict'
 const $=id=>document.getElementById(id), D=B.days, last=D.length-1
+let archiveRequest,archiveReady=!B.archive,requestedAction=0
+function loadPrior(){
+ if(archiveReady)return Promise.resolve()
+ if(!archiveRequest)archiveRequest=fetch(B.archive,{signal:AbortSignal.timeout(15000)})
+  .then(r=>{if(!r.ok)throw Error('history');return r.json()})
+  .then(previous=>{
+   if(previous.length!==last||previous.some((d,i)=>d.day!==D[i].day))throw Error('dates')
+   D.splice(0,last,...previous)
+   archiveReady=true
+  }).catch(e=>{archiveRequest=null;throw e})
+ return archiveRequest
+}
+function withHistory(fn){
+ if(archiveReady){fn();return}
+ const token=++requestedAction
+ $('archiveStatus').textContent='正在读取历史榜单…'
+ loadPrior().then(()=>{
+  if(token===requestedAction){$('archiveStatus').textContent='';fn()}
+ }).catch(()=>{
+  if(token!==requestedAction)return
+  $('date').value=idx
+  $('archiveStatus').textContent='历史榜单暂未载入，请点击重试'
+  $('archiveStatus').onclick=()=>withHistory(fn)
+ })
+}
 const inst='机构专用', hot='游资关联', daily='单日', special='投资者分类'
 let idx=last, tab='stock', period=1, limit=60, links=[], drawerLinks=[]
 const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -8,11 +33,25 @@ const range=()=>D.slice(Math.max(0,idx-period+1),idx+1)
 const amount=(rs,side)=>rs.some(r=>r[side]!=null)?rs.reduce((s,r)=>s+(r[side]??0),0):null
 const net=rs=>rs.length?(amount(rs,'b')||0)-(amount(rs,'s')||0):null
 const partial=rs=>rs.some(r=>r.b==null||r.s==null)
+const moneyFormat=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2,minimumFractionDigits:2})
 const cash=(x,sign=false,star=false)=>x==null?'—':'<span class="'+(sign?(x>0?'up':x<0?'down':''):'')+'">'+(sign&&x>0?'+':'')+
- (Math.abs(x)>=1e10?(x/1e10).toFixed(2)+'亿':(x/1e6).toLocaleString('zh-CN',{maximumFractionDigits:2,minimumFractionDigits:2})+'万')+(star?'*':'')+'</span>'
+ (Math.abs(x)>=1e10?(x/1e10).toFixed(2)+'亿':moneyFormat.format(x/1e6)+'万')+(star?'*':'')+'</span>'
 const triple=rs=>[cash(amount(rs,'b')),cash(amount(rs,'s')),cash(net(rs),true,partial(rs))]
 const cat=(rs,c)=>rs.filter(r=>r.cat===c)
-const singles=d=>d.lists.filter(z=>z.kind===daily)
+const books=new WeakMap()
+function bookFor(d){
+ if(books.has(d))return books.get(d)
+ const single=[],byCode=new Map(),singleByCode=new Map()
+ for(const z of d.lists){
+  if(!byCode.has(z.c))byCode.set(z.c,[])
+  byCode.get(z.c).push(z)
+  if(z.kind===daily){single.push(z);singleByCode.set(z.c,z)}
+ }
+ const book={single,byCode,singleByCode}
+ books.set(d,book)
+ return book
+}
+const singles=d=>bookFor(d).single
 const allRows=(d,c)=>cat(singles(d).flatMap(z=>z.rows),c)
 const summary=(s,v,n)=>'<div>'+s+'<strong>'+v+'</strong><small>'+n+'</small></div>'
 const tip=x=>'<small>'+escapeHtml(x)+'</small>'
@@ -36,7 +75,7 @@ function overview(){
  $('metrics').innerHTML=summary('当日上榜',n+' 只',d.raw+' 条原始记录 · '+a.length+' 只单日榜')+
  summary('近五日观察池',Object.keys(d.stocks).length+' 只',(Object.keys(d.stocks).length-n)+' 只当日未上榜')+
  [inst,hot].map(c=>{let r=allRows(d,c);return summary(c+' · 单日净额',cash(net(r),true,partial(r)),'买 '+cash(amount(r,'b'))+'　卖 '+cash(amount(r,'s')))}).join('')
- let days=D.slice(0,idx+1), vals=days.map(x=>[inst,hot].map(c=>net(allRows(x,c))))
+ let days=D.slice(0,idx+1), vals=days.map(x=>x.totals||[inst,hot].map(c=>net(allRows(x,c))))
  let max=Math.max(1,...vals.flat().map(Math.abs))
  $('chart').innerHTML='<div class="chartrow"><small>交易日</small><strong>机构专用</strong><strong>游资关联</strong></div>'+days.map((x,i)=>'<div class="chartrow"><button class="'+(i===idx?'on':'')+'" data-day="'+i+'">'+x.day.slice(5)+'</button>'+vals[i].map(v=>'<div class="bar '+(v>=0?'up':'down')+'"><i style="'+(v>=0?'left':'right')+':50%;width:'+Math.abs(v)/max*50+'%"></i>'+cash(v,true)+'</div>').join('')+'</div>').join('')
  const cases=a.map(z=>({z,i:net(cat(z.rows,inst)),h:net(cat(z.rows,hot))}))
@@ -56,13 +95,18 @@ function overview(){
  $('focus').innerHTML=cards.join('')||'<p>当日没有满足条件的单日榜。</p>'
  $('source').innerHTML='数据取自 <a target="_blank" rel="noopener" href="https://data.eastmoney.com/stock/tradedetail.html">东方财富交易公开信息</a>、涨停及炸板池，交易日取腾讯上证指数。'+(d.sz?'深交所公开索引已核对 '+d.sz+' 条。':'')+'机构汇总核对 '+d.instChecks+' 条。名录采集于 '+escapeHtml(B.meta.labels||'未知日期')+'。下方下载覆盖全部可见日期，席位汇总截至 '+D[last].day+'。'
 }
+const rowSearch=new WeakMap()
+function rowMatches(r,z,n,g,h,query){
+ if(!rowSearch.has(r))rowSearch.set(r,[z.c,n,g,h,r.name,r.tag,short(r.name)].join(' ').toLowerCase())
+ return rowSearch.get(r).includes(query)
+}
 function groupSeats(days,theme='',query=''){
  const m=new Map()
  for(let d of days)for(let z of singles(d)){
   let [n,g,h]=d.stocks[z.c]
   if(theme&&theme!==g)continue
   for(let r of z.rows){
-   if(query&&![z.c,n,g,h,r.name,r.tag,short(r.name)].join(' ').toLowerCase().includes(query))continue
+   if(query&&!rowMatches(r,z,n,g,h,query))continue
    if(!m.has(r.name))m.set(r.name,{name:r.name,cat:r.cat,tag:r.tag,items:[],dates:new Set(),codes:new Set()})
    let a=m.get(r.name)
    a.items.push({...r,c:z.c,n:z.n,d:d.day});a.codes.add(z.c);a.dates.add(d.day)
@@ -151,11 +195,7 @@ function panel(){
  const days=range(), periodText=period===1?d.day:days[0].day+' 至 '+d.day
  let head, arr=[], render, context
  if(tab==='stock'){
-  const book=new Map()
-  for(let z of d.lists){
-   if(!book.has(z.c))book.set(z.c,[])
-   book.get(z.c).push(z)
-  }
+  const book=bookFor(d).byCode
   for(let [c,[n,g,h,t]] of Object.entries(d.stocks)){
    let events=book.get(c)||[], first=events.find(z=>z.kind===daily), rs=first?.rows||[]
    if(theme&&g!==theme)continue
@@ -178,7 +218,7 @@ function panel(){
    if(!g||!g.toLowerCase().includes(query))continue
    if(!themes.has(g))themes.set(g,{g,items:[],codes:new Set(),members:new Set()})
    const row=themes.get(g);row.members.add(c)
-   const z=singles(day).find(x=>x.c===c)
+   const z=bookFor(day).singleByCode.get(c)
    if(z){row.items.push(...z.rows);row.codes.add(c)}
   }
   arr=[...themes.values()];arr.forEach(g=>{g.net=net(g.items);g.count=g.codes.size})
@@ -196,7 +236,7 @@ function panel(){
   const seat=visibleSeats[+btn.dataset.seat]
   if(openSeats.has(seat.name))toggleStocks(btn,true)
  })
- $('more').innerHTML=limit<arr.length?'<button id="expand">展开余下 '+(arr.length-limit)+' 项</button>':''
+ $('more').innerHTML=limit<arr.length?'<button id="expand">继续查看 '+Math.min(60,arr.length-limit)+' 项 · 剩余 '+(arr.length-limit)+'</button>':''
 }
 function dialog(title,html){
  $('detailTitle').textContent=title
@@ -205,6 +245,7 @@ function dialog(title,html){
  $('drawer').scrollTop=0
 }
 function stock(c,at=idx){
+ if(!archiveReady)return withHistory(()=>stock(c,at))
  drawerLinks=[]
  const d=D[at], [n,g,h,t]=d.stocks[c], matches=d.lists.filter(z=>z.c===c).sort((a,b)=>(b.kind===daily)-(a.kind===daily))
  let html='<p>'+[d.day,g,h,...t].filter(Boolean).map(chip).join('')+'</p>'
@@ -223,13 +264,24 @@ function seat(name,days,items){
  const arr=rows.slice().sort((x,y)=>y.d.localeCompare(x.d))
  dialog(name,'<p>'+days[0].day+' 至 '+days[days.length-1].day+' · 单日榜 · '+escapeHtml(rows[0]?.tag||rows[0]?.cat||'')+'</p><h3>买入 '+cash(amount(rows,'b'))+'　卖出 '+cash(amount(rows,'s'))+'　披露净额 '+cash(net(rows),true,partial(rows))+'</h3>'+tbl(['股票','日期','买榜','卖榜',...nums],arr.map(x=>[link(()=>stock(x.c,D.findIndex(v=>v.day===x.d)),escapeHtml(x.n)+tip(x.c),'jump',true),x.d,x.br||'—',x.sr||'—',...triple([x])]))+'<p>机构专用为分类合计。营业部名称和历史标签不能识别具体交易账户。星号表示含单边披露。</p>')
 }
+let shownDay=-1, overviewLinkCount=0
 function draw(more=false){
+ cancelAnimationFrame(searchFrame)
+ requestedAction++
+ $('archiveStatus').textContent=''
  if(!more)limit=60
- links=[]
- $('date').value=idx
- overview();panel()
+ if(shownDay!==idx){
+  links=[]
+  $('date').value=idx
+  overview()
+  overviewLinkCount=links.length
+  shownDay=idx
+ }else links.length=overviewLinkCount
+ panel()
+ $('table').removeAttribute('aria-busy')
 }
 function changeDay(i){
+ if(i!==last&&!archiveReady)return withHistory(()=>changeDay(i))
  openSeats.clear()
  idx=i
  if(period>idx+1)period=1
@@ -239,7 +291,12 @@ $('date').innerHTML=D.map((x,i)=>opt(i,x.day)).reverse().join('')
 $('date').onchange=e=>changeDay(+e.target.value)
 $('latest').onclick=()=>changeDay(last)
 $('close').onclick=()=>$('drawer').close()
-$('query').oninput=()=>draw()
+let searchFrame
+$('query').oninput=()=>{
+ cancelAnimationFrame(searchFrame)
+ $('table').setAttribute('aria-busy','true')
+ searchFrame=requestAnimationFrame(()=>draw())
+}
 for(const k of ['group','scope','sort'])$(k).onchange=()=>draw()
 $('clear').onclick=()=>{openSeats.clear();resetFilters();period=1;draw()}
 document.addEventListener('click',e=>{
@@ -249,11 +306,15 @@ document.addEventListener('click',e=>{
  if(t.seat!=null)toggleStocks(b,b.getAttribute('aria-expanded')!=='true')
  else if(t.stock!=null)stock(t.stock,+t.at)
  else if(t.tab){openSeats.clear();tab=t.tab;resetFilters();draw()}
- else if(t.period){openSeats.clear();period=+t.period;draw()}
+ else if(t.period){
+  const apply=()=>{openSeats.clear();period=+t.period;draw()}
+  if(+t.period===1)apply()
+  else withHistory(apply)
+ }
  else if(t.day!=null)changeDay(+t.day)
  else if(t.jump!=null)links[+t.jump]()
  else if(t.detail!=null)drawerLinks[+t.detail]()
- else if(b.id==='expand'){limit=10000;draw(true)}
+ else if(b.id==='expand'){limit+=60;draw(true)}
 })
 const params=new URLSearchParams(location.search)
 if(params.get('tab')==='seats')tab='seats'
@@ -261,9 +322,15 @@ resetFilters()
 const requested=params.get('code')
 if(params.get('q'))$('query').value=params.get('q')
 draw()
-if(requested&&/^\d{6}$/.test(requested)&&!D[idx].stocks[requested]){
- const at=D.findLastIndex(d=>d.stocks[requested])
- if(at>=0)stock(requested,at)
- else dialog(requested,'<p>最近可见的龙虎榜观察池中没有这只股票的记录。</p>')
+if(requested&&/^\d{6}$/.test(requested)){
+ withHistory(()=>{
+  const at=D.findLastIndex(d=>d.stocks[requested])
+  if(at>=0)stock(requested,at)
+  else dialog(requested,'<p>最近可见的龙虎榜观察池中没有这只股票的记录。</p>')
+ })
 }
-if(requested&&/^\d{6}$/.test(requested)&&D[idx].stocks[requested])stock(requested)
+if(!archiveReady&&!navigator.connection?.saveData){
+ const warm=()=>{if(!document.hidden)loadPrior().catch(()=>{})}
+ if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:1000})
+ else setTimeout(warm,400)
+}
