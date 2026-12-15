@@ -1,0 +1,26 @@
+[Unit]
+Description=Lao A market and AI review service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=ubuntu
+Group=www-data
+WorkingDirectory=/home/ubuntu/Lao_A
+RuntimeDirectory=lao-a-live
+RuntimeDirectoryMode=0750
+StateDirectory=lao-a-live
+StateDirectoryMode=0700
+LoadCredential=relay:/etc/lao-a/model.key
+ExecStart=/usr/bin/python3 -B live/service.py
+Restart=on-failure
+RestartSec=8
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

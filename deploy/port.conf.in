@@ -1,0 +1,10 @@
+server {
+    listen __ADDRESS__:9001 ssl bind;
+    server_name _;
+    ssl_certificate __CERT__;
+    ssl_certificate_key __KEY__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    location = / { return 302 /lao-a/; }
+    include /etc/nginx/snippets/lao-a.conf;
+    location / { return 404; }
+}

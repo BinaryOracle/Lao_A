@@ -1,0 +1,307 @@
+"""A single service owns scheduling, the quote cache and the model job queue."""
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import gzip
+import threading
+import time
+import os
+import json
+import logging
+import socket
+
+from feeds import now, quotes, context, sessions
+from engine import evaluate, events
+from analyst import assess, score, board_summary
+
+STATE=Path(os.getenv("LIVE_STATE","/var/lib/lao-a-live"))
+PUBLIC=Path(os.getenv("PUBLIC_DIR","/var/www/lao-a"))
+SLOTS={"08:30":"盘前预判","09:25":"开盘竞价","09:35":"开盘验证","10:00":"早盘研判",
+       "11:30":"午间复盘","13:30":"午后研判","14:30":"尾盘预判","15:05":"收盘复盘",
+       "17:35":"龙虎榜复盘","21:30":"次日推演"}
+LOCK=threading.RLock()
+SCAN=threading.Lock()
+MODEL=ThreadPoolExecutor(1)
+BUSY=""
+REFRESH=""
+ERROR=""
+FAIL=""
+LATEST=None
+HISTORY=[]
+CONTROL={}
+CAL={}
+LAST=""
+MANUAL=0.
+CACHED=b'{}'
+
+
+def dump(obj):
+    return json.dumps(obj,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+
+
+def store(path,obj):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    data=dump(obj)
+    if path.suffix==".gz":data=gzip.compress(data,compresslevel=3)
+    tmp=path.with_suffix(path.suffix+".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
+def read(path,default=None):
+    if not path.exists():return default
+    data=path.read_bytes()
+    return json.loads(gzip.decompress(data) if path.suffix==".gz" else data)
+
+
+def session(t):
+    d=str(t.date())
+    if d not in CAL:
+        try:
+            CAL[d]=sessions(d)
+            store(STATE/"calendar.json",dict(day=d,dates=CAL[d]))
+        except Exception:
+            old=read(STATE/"calendar.json",{})
+            if old.get("day")!=d:raise
+            CAL[d]=old["dates"]
+    return CAL[d]
+
+
+def plan(t,dates):
+    hm=t.strftime("%H:%M")
+    today=str(t.date())==dates[-1]
+    pre=today and hm<"09:25"
+    auction=today and "09:25"<=hm<"09:30"
+    active=today and ("09:25"<=hm<="11:31" or "13:00"<=hm<="15:05")
+    return dict(day=dates[-2] if pre else dates[-1],prior=dates[-3] if pre else dates[-2],
+                active=active,auction=auction,today=today,
+                stage="休市" if not today else "盘前" if pre else "开盘竞价" if auction else
+                      "午间" if "11:30"<=hm<"13:00" else "盘后" if hm>="15:00" else "盘中")
+
+
+def due(t):
+    hm=t.strftime("%H:%M")
+    minutes=lambda s:int(s[:2])*60+int(s[3:])
+    for k,name in SLOTS.items():
+        if 0<=minutes(hm)-minutes(k)<(5 if k=="09:25" else 8):
+            return k,name
+    return "",""
+
+
+def state():
+    global CACHED
+    CACHED=dump(dict(market=LATEST,history=HISTORY[-100:][::-1],busy=BUSY,refresh=REFRESH,
+                     error=ERROR,modelError=FAIL,schedule=SLOTS,
+                     used=sum(CONTROL.get("calls",{}).values()),received=now().isoformat(timespec="seconds")))
+
+
+def controls(day):
+    if CONTROL.get("day")!=day:
+        CONTROL.clear()
+        CONTROL.update(day=day,seen=[],done=[],calls={"event":0,"manual":0,"timer":0},lastEvent=0)
+    return CONTROL
+
+
+def reserve(kind,job,day,stamp):
+    c=controls(day)
+    if job and job in c["done"]:return False
+    if kind=="event" and (stamp-c["lastEvent"]<600 or c["calls"]["event"]>=8):return False
+    if kind=="manual" and c["calls"]["manual"]>=12:return False
+    if kind=="timer" and c["calls"]["timer"]>=12:return False
+    if kind=="event":c["lastEvent"]=stamp
+    if job:c["done"].append(job)
+    c["calls"][kind]+=1
+    store(STATE/"control.json",c)
+    return True
+
+
+def analyze(x,reason,is_open):
+    global BUSY,FAIL
+    try:
+        with LOCK:
+            prior=[dict(v) for v in HISTORY]
+        item=assess(x,reason,prior,is_open)
+        store(STATE/"evidence"/(item["issued"][:19].replace(":","-")+".json.gz"),item["facts"])
+        del item["facts"]
+        with LOCK:
+            HISTORY.append(item)
+            if LATEST:score(HISTORY,LATEST)
+            store(STATE/"history.json",HISTORY)
+            FAIL=""
+            logging.info("AI 完成 %s %s %s",reason,item["quote"],item["model"])
+    except Exception as e:
+        logging.error("AI failed %s %s",reason,type(e).__name__)
+        with LOCK:
+            FAIL=reason+"未完成，保留上一次结果。"+(str(e) if isinstance(e,RuntimeError) and str(e).startswith("Relay HTTP ") else type(e).__name__)
+    finally:
+        with LOCK:
+            BUSY=""
+            state()
+
+
+def minute_point(x):
+    m=x["market"]
+    return dict(time=x["time"],gain=m["gain"] if m else None,pain=m["pain"] if m else None,
+                cycle=m["cycle"] if m else None,phase=m["phase"] if m else "竞价",
+                share=x["wide"]["share"],limit=x["groups"]["今日涨停"]["n"],
+                failed=x["groups"]["今日炸板"]["n"],premium=x["groups"]["昨日涨停"]["premium"])
+
+
+def run(t,manual=False,boot=False):
+    global LATEST,ERROR,REFRESH,BUSY,FAIL
+    with SCAN:
+        try:
+            with LOCK:
+                REFRESH="正在获取行情"
+                state()
+            p=plan(t,session(t))
+            day=p["day"]
+            d=str(t.date())
+            slot,label=due(t) if p["today"] else ("","")
+            ctrl=controls(d)
+            scheduled=bool(slot and slot not in ctrl["done"])
+            if not (boot or manual or scheduled or p["active"] or
+                    (p["today"] and t.strftime("%H:%M") in ("16:37","17:07","17:37","18:37"))):
+                return
+            base=read(STATE/"daily"/(p["prior"]+".json.gz"))
+            if not base or base["asof"]!=p["prior"]:
+                raise ValueError("缺少前一交易日收盘基线 "+p["prior"]+"，暂停推算")
+            with LOCK:
+                old=LATEST
+            q,clock=quotes(base,day,p["auction"])
+            x,nxt=evaluate(base,q,clock,day,p["auction"])
+            if day<d and not nxt:raise ValueError("前收行情不完整")
+            if old and old["day"]==day and old["time"]>x["time"]:
+                raise ValueError("行情时间回退，保留上一版")
+            if nxt and (day<d or t.strftime("%H:%M")>="15:00"):
+                store(STATE/"daily"/(day+".json.gz"),nxt)
+            x["sample"]=now().isoformat(timespec="seconds")
+            x["stage"]=p["stage"]
+            x["events"]=events(x,old)
+            recent=old and old["day"]==day
+            trail=old.get("trail",[]) if recent else []
+            x["trail"]=[r for r in trail if r["time"]<x["time"]]+[minute_point(x)]
+            firsts=set(ctrl["seen"])
+            new=[e for e in x["events"] if e["id"] not in firsts]
+            past=old.get("timeline",[]) if recent else []
+            x["timeline"]=(past+[dict(e,time=x["time"]) for e in new if e["id"] not in {i["id"] for i in past}])[-100:]
+            x["board"]=board_summary(PUBLIC,day)
+            if slot=="17:35" and not x["board"] and t.strftime("%H:%M")<"17:41":scheduled=False
+            if slot=="11:30" and x["time"]!="11:30":scheduled=False
+            if slot=="15:05" and x["time"]!="15:00":scheduled=False
+            trigger=bool(new and p["active"] and not boot and "09:30"<=x["time"]<"15:00" and
+                         not ("09:25"<=t.strftime("%H:%M")<"09:30"))
+            # Merge events into the next scheduled review if it is imminent.
+            if trigger and any(0<=int(h[:2])*60+int(h[3:])-t.hour*60-t.minute<=2 for h in SLOTS):
+                trigger=False
+            fresh_context=manual or scheduled or trigger or not recent or boot or t.minute%5==0
+            if fresh_context:
+                x["context"]=context(day,set(base["names"])|{v["s"] for v in x["ladder"]},not p["auction"])
+            else:x["context"]=old["context"]
+            x["context"]["news"]=x["context"].get("news",[])[:25]
+            if x["auction"]:x["context"].pop("boards",None)
+            with LOCK:
+                if boot or manual or scheduled or trigger or not p["active"]:
+                    logging.info("sample %s %s %s n=%s board=%s missing=%s",day,x["time"],p["stage"],
+                                 x["wide"]["n"],bool(x["board"]),x["context"]["missing"])
+                if x["time"] in ["11:30","15:00"]:
+                    score(HISTORY,x)
+                    store(STATE/"history.json",HISTORY)
+                LATEST=x
+                store(STATE/"latest.json",x)
+                ERROR=""
+                ctrl["seen"]=sorted(firsts|{e["id"] for e in new})
+                if new:store(STATE/"control.json",ctrl)
+                if manual or scheduled or trigger:
+                    why="手动深度研判" if manual else label if scheduled else "节点 · "+new[0]["text"]
+                    kind="manual" if manual else "timer" if scheduled else "event"
+                    if BUSY:
+                        if manual:FAIL="已有研判正在生成"
+                    elif reserve(kind,slot if scheduled else "",d,t.timestamp()):
+                        BUSY=why
+                        FAIL=""
+                        MODEL.submit(analyze,x,why,p["today"])
+                    elif manual:FAIL="今日手动研判已达 12 次"
+        except Exception as e:
+            logging.error("sample failed %s",type(e).__name__)
+            with LOCK:
+                ERROR=str(e)[:100] if type(e)==ValueError else "数据源暂不可用 · "+type(e).__name__
+        finally:
+            with LOCK:
+                REFRESH=""
+                state()
+
+
+def scheduler():
+    global LAST
+    boot=True
+    while True:
+        t=now()
+        key=t.strftime("%Y%m%d%H%M")
+        hm=t.strftime("%H:%M")
+        if key!=LAST and (boot or t.second>=5):
+            LAST=key
+            if boot or due(t)[0] or "09:25"<=hm<="11:31" or "13:00"<=hm<="15:05" or hm in ("16:37","17:07","17:37","18:37"):
+                run(t,boot=boot)
+            boot=False
+        time.sleep(1)
+
+
+class Server(HTTPServer):
+    address_family=socket.AF_UNIX
+    def server_bind(self):
+        self.socket.bind(self.server_address)
+        os.chmod(self.server_address,0o660)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def address_string(self):return "local"
+
+    def log_message(self,*args):
+        pass
+
+    def reply(self,status,body):
+        self.send_response(status)
+        self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Cache-Control","private, no-store")
+        self.send_header("Content-Length",str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path!="/state":return self.reply(404,b"{}")
+        self.reply(200,CACHED)
+
+    def do_POST(self):
+        global MANUAL,REFRESH
+        if self.path!="/analyze" or self.headers.get("X-Lao-Action")!="review" or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
+            return self.reply(403,b"{}")
+        with LOCK:
+            if BUSY or REFRESH or SCAN.locked():return self.reply(409,dump({"message":"正在更新，请稍后再试"}))
+            if time.time()-MANUAL<60:return self.reply(429,dump({"message":"请间隔一分钟再请求"}))
+            if controls(str(now().date()))["calls"]["manual"]>=12:
+                return self.reply(429,dump({"message":"今日手动研判已达 12 次"}))
+            MANUAL=time.time()
+            REFRESH="正在刷新并请求研判"
+            state()
+            threading.Thread(target=run,args=(now(),True),daemon=True).start()
+        self.reply(202,dump({"message":"已提交深度研判"}))
+
+
+def main():
+    global LATEST,HISTORY,CONTROL
+    logging.basicConfig(level=logging.INFO,format="%(message)s")
+    LATEST=read(STATE/"latest.json")
+    HISTORY=read(STATE/"history.json",[])
+    CONTROL=read(STATE/"control.json",{})
+    state()
+    sock=Path(os.getenv("LIVE_SOCKET","/run/lao-a-live/app.sock"))
+    if sock.is_socket():sock.unlink()
+    server=Server(str(sock),Handler)
+    threading.Thread(target=scheduler,daemon=True).start()
+    server.serve_forever()
+
+
+if __name__=="__main__":
+    main()

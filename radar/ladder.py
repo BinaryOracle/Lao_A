@@ -25,9 +25,10 @@ def baseline():
                 elif Decimal(x['high'])==at(lim):rows[c]=[0,round(float(x['pct_chg']),2)]
         prev=rows
     (BASE/'prior.json').write_text(json.dumps(dict(day=files[-1].name[:10],pool=prev)))
-def build(q,date):
-    ref=json.loads((BASE/'prior.json').read_text())
-    assert ref['day']==json.loads((BASE/'cache/sh000001.json').read_text())[2][-2][0]
+def build(q,date,ref=None):
+    if ref is None:
+        ref=json.loads((BASE/'prior.json').read_text())
+        assert ref['day']==json.loads((BASE/'cache/sh000001.json').read_text())[2][-2][0]
     prev=ref['pool'];pool=[];n=0
     for c,x in q.items():
         if not c.startswith(('00','60','30','68')) or re.match(r'^([*＊]?ST|N|C|退)',x[0],re.I):continue
