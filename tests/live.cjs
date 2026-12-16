@@ -5,6 +5,7 @@ const root=path.resolve(__dirname,'..')
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined})
  try{
   const fixture=JSON.parse(fs.readFileSync(process.argv[2]))
+  if(!process.argv[3])delete fixture.intraday
   const page=await browser.newPage()
   const errors=[]
   let posts=0
@@ -13,6 +14,7 @@ const root=path.resolve(__dirname,'..')
   page.setDefaultTimeout(5000)
   await page.route('https://test.invalid/**',async route=>{
    const file=new URL(route.request().url()).pathname.split('/').at(-1)
+   if(file==='intraday'&&process.argv[3])return route.fulfill({json:JSON.parse(fs.readFileSync(process.argv[3]))})
    if(file==='state')return route.fulfill({json:fixture})
    if(file==='analyze'){
     assert.equal(route.request().headers()['x-lao-action'],'review')

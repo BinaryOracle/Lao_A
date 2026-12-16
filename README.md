@@ -57,6 +57,14 @@ sudo journalctl -u lao-a.service -n 20 --no-pager
 - 模型固定使用 xixiapi 的 gpt-6.3-astra，传递公开行情与新闻摘要、龙虎榜披露及历史研判摘要。模型输出与规则评分独立。上午预测午收上涨占比，午后预测当日收盘情绪分，盘后预测下一交易日收盘情绪分。以相对预测时基准的变化 ±3 分或 ±3 个百分点划分方向。跨过验证时点才完成的请求丢弃，缺失到期样本不补记命中。记录和证据保存在服务私有目录。
 - 近 240 个交易日按 60 日半衰期计算相对位置。盘中参照历史收盘，会有时段偏差。可比股票池和 20 个研究组以导入快照为准，未自动加入后续上市股票。公开榜单和新闻可能延迟或缺失，涨跌幅无法证明资金身份、具体交易动机或消息因果。
 
+## 分时共振与卡位
+
+实时服务每个有效分钟生成一份同日快照，网页只在打开分时区域时读取。刷新看板仍不发起模型请求。数据以昨收为统一基准，按腾讯分钟行情源的个股报价时间截断，使用交易所北京时间 09:30–11:30 和 13:00–15:00 的 242 个时点。午休断线，停牌、无报价、非同基准价和未收盘样本留空。固定板块采用全体成员等权，任一成员缺点则该分钟留空。中军取当前观察组的核心容量成员。网页热门分时按情绪扫描热度从高到低默认显示前八，单图可替换，浏览器会保存个人选择。
+
+共振筛选参考 [TA-Lib CORREL](https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_CORREL.c) 的 Pearson 相关、[SciPy MAD](https://github.com/scipy/scipy/blob/main/scipy/stats/_stats_py.py) 的稳健波动度量和 [vn.py 分钟窗口聚合](https://github.com/vnpy/vnpy/blob/master/vnpy/trader/utility.py)。这部分只借用了通行统计与 K 线分段处理方式，不代表整个流程是第三方库内置策略。个股、中军、板块、指数的初始五分钟门槛分别是 1.0、0.6、0.45、0.12 个百分点。前期 MAD 达标时再自适应提高。相关性用最近十个分钟涨跌变化，不用累计价位相关。零波动和不足十个配对样本不判相关。
+
+板内反超要求候选此前至少落后 0.2 个百分点，五分钟后领先至少 0.6 个百分点且差值反转至少 1.4 个百分点，并连续三个采样点领先。再看其余有效成员中是否至少一半同步走强。盘中展示近 12 分钟的新信号，也可切换到日内回看。按组合冷却去重，标为有跟随或待跟随。15:00 后再检查信号之后十个完整分钟的持续性和收盘留存，有跟随的卡位才进入盘后精选，最多八组。15:05 的既有 AI 研判可读取精选事实作为复核材料，不接收原始全市场分钟序列。分钟行情、阈值和精选都是描述性观察工具，需要按实盘样本校验，不能证明资金意图或承诺交易效果。
+
 ## 安装实时服务
 
 需 systemd 支持 LoadCredential，Python 可导入 requests，ubuntu 账户可读代码。将密钥通过私密渠道单独写入 root 所有、权限 0600 的 /etc/lao-a/model.key。初次运行需完整研究目录，含 radar.json、prior.json、wide-tail.csv.gz、long.csv、universe.json 和 cache 中个股数据。基线应对应首个采样交易日的上一个交易日。用下面命令导入，替换研究目录和基线日期。
@@ -68,13 +76,13 @@ sudo install -o ubuntu -g www-data -m 0600 seed.gz /var/lib/lao-a-live/daily/YYY
 sudo install -m 0644 deploy/lao-a-live.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now lao-a-live.service
-sudo install -m 0644 live/live.html live/live.css live/live.js radar/echarts.min.js /var/www/lao-a/
+sudo install -m 0644 live/live.html live/live.css live/live.js live/compare.js radar/echarts.min.js /var/www/lao-a/
 sudo install -m 0644 deploy/lao-a.nginx /etc/nginx/snippets/lao-a.conf
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-使用已有 HTTPS 虚拟主机，免登录配置仅作用于 /lao-a/ 路径。新增 9001 入口时，替换 deploy/port.conf.in 的监听地址与证书路径占位符，安装到 /etc/nginx/conf.d/lao-a-port.conf，检查配置后再平滑重载。按访问来源配置云端 TCP 9001 入站。后端仅监听 /run/lao-a-live/app.sock。GET /lao-a/api/state 可直接读取状态。网页发起 POST /lao-a/api/analyze 时须同源并带有 `X-Lao-Action: review` 请求头。保留历史研究页和龙虎榜页。
+使用已有 HTTPS 虚拟主机，免登录配置仅作用于 /lao-a/ 路径。新增 9001 入口时，替换 deploy/port.conf.in 的监听地址与证书路径占位符，安装到 /etc/nginx/conf.d/lao-a-port.conf，检查配置后再平滑重载。按访问来源配置云端 TCP 9001 入站。后端仅监听 /run/lao-a-live/app.sock。GET /lao-a/api/state 可直接读取状态，GET /lao-a/api/intraday 提供同日分钟序列与扫描结果。网页发起 POST /lao-a/api/analyze 时须同源并带有 `X-Lao-Action: review` 请求头。保留历史研究页和龙虎榜页。
 
 日常升级从 main 快进拉取，重新安装静态文件、配置和服务单元，重启 lao-a-live，验证 Nginx 配置后加载。无需重复导入基线。收盘基线自动滚动，缺失前一完整交易日时暂停，需恢复相应归档或重新导出基线，避免跨缺口计算。通过 `python3 -B -m unittest discover -s tests` 运行单元测试。
 

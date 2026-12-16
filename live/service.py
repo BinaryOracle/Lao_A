@@ -13,6 +13,7 @@ import socket
 
 from feeds import now, quotes, context, sessions
 from engine import evaluate, events
+from intraday import MinuteBook
 from analyst import assess, score, board_summary
 
 STATE=Path(os.getenv("LIVE_STATE","/var/lib/lao-a-live"))
@@ -34,6 +35,7 @@ CAL={}
 LAST=""
 MANUAL=0.
 CACHED=b'{}'
+MINUTES=None
 
 
 def dump(obj):
@@ -91,9 +93,14 @@ def due(t):
 
 def state():
     global CACHED
-    CACHED=dump(dict(market=LATEST,history=HISTORY[-100:][::-1],busy=BUSY,refresh=REFRESH,
+    CACHED=dump(dict(market=LATEST,intraday=MINUTES.snapshot[0] if MINUTES else "",history=HISTORY[-100:][::-1],busy=BUSY,refresh=REFRESH,
                      error=ERROR,modelError=FAIL,schedule=SLOTS,
                      used=sum(CONTROL.get("calls",{}).values()),received=now().isoformat(timespec="seconds")))
+
+
+def minutes_ready():
+    with LOCK:
+        state()
 
 
 def controls(day):
@@ -121,6 +128,9 @@ def analyze(x,reason,is_open):
     try:
         with LOCK:
             prior=[dict(v) for v in HISTORY]
+        evidence=MINUTES.snapshot[2] if MINUTES else None
+        if evidence and evidence["日期"]==x["day"] and x["time"]=="15:00":
+            x=dict(x,intradayReview=evidence)
         item=assess(x,reason,prior,is_open)
         store(STATE/"evidence"/(item["issued"][:19].replace(":","-")+".json.gz"),item["facts"])
         del item["facts"]
@@ -169,7 +179,8 @@ def run(t,manual=False,boot=False):
                 raise ValueError("缺少前一交易日收盘基线 "+p["prior"]+"，暂停推算")
             with LOCK:
                 old=LATEST
-            if day<d and old and old["day"]==day and old["time"]=="15:00":
+            q=None
+            if day<d and old and old["day"]==day and old["time"]=="15:00" and (not MINUTES or MINUTES.data.get("day")==day):
                 x,nxt=dict(old),None
                 x["cachedClose"]=True
             else:
@@ -183,6 +194,11 @@ def run(t,manual=False,boot=False):
                 raise ValueError("行情时间回退，保留上一版")
             if nxt and (day<d or t.strftime("%H:%M")>="15:00"):
                 store(STATE/"daily"/(day+".json.gz"),nxt)
+            if MINUTES and q:
+                try:
+                    MINUTES.record(x,q)
+                except Exception:
+                    logging.exception("Intraday sampling failed")
             x["stage"]=p["stage"]
             x["events"]=events(x,old)
             recent=old and old["day"]==day
@@ -292,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path=="/intraday":
+            return self.reply(200,MINUTES.snapshot[1] if MINUTES else b'{}')
         if self.path!="/state":return self.reply(404,b"{}")
         self.reply(200,CACHED)
 
@@ -312,8 +330,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global LATEST,HISTORY,CONTROL
+    global LATEST,HISTORY,CONTROL,MINUTES
     logging.basicConfig(level=logging.INFO,format="%(message)s")
+    MINUTES=MinuteBook(STATE/"intraday.json.gz", minutes_ready)
     LATEST=read(STATE/"latest.json")
     HISTORY=read(STATE/"history.json",[])
     CONTROL=read(STATE/"control.json",{})

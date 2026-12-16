@@ -94,6 +94,8 @@ def summary(m):
                   快讯=without_url(c.get("news",[])[:14]),公告=without_url(c.get("notices",[])[:12]),
                   海外=c.get("world"),题材=c.get("boards",{}).get("concepts",[])[:7],
                   今日已观测节点=m.get("timeline",[])[-12:],缺失=c["missing"],盘中轨迹=m.get("trail",[])[-6:])
+    if m.get("intradayReview"):
+        result["全天分时复核"]=m["intradayReview"]
     return result
 
 
@@ -122,6 +124,8 @@ def assess(m,reason,records,open_today):
             +"、".join(FIELDS)+"。预测方向只针对指定指标相对给定基准，分数差或占比百分点差达到正负3才算转强或转弱。"
             "总判断说明哪种短线行为赚钱或亏钱。竞价仅是开盘价代理，盘前用上次收盘，区分行情日期、消息时间和预测时点。"
             "关注高开低走、利好兑现、老龙补跌和卡位能否带动中军及跟涨。gaps是高开至少3%组，negative为低于开盘价，red为低于前收。"
+            "若有全天分时复核，在节点与反证中优先解释一组精选事件，写清时间、双方名称、持续性和反证。"
+            "只用已有精选，空列表写未通过复核。分时相关和反超不代表资金转移或完成接替。"
             "不将涨幅反推为新闻，不把盘后催化当盘中原因。不得虚构题材、事实、资金意图、概率、账户身份或发出交易指令。"
             "board仅为单日榜披露净额，单位万元，包含单边披露，关联标签仅供参考。缺榜明确写本次无同日榜数据，缺前次明确写无可复核记录。"
             "只复核已到期的判断，尚未到期给出维持或修正原因。明确区分活跃热点、异动、主线与前期热点，转强转弱条件可观测。")
@@ -143,5 +147,5 @@ def assess(m,reason,records,open_today):
     return dict(issued=issued.isoformat(timespec="seconds"),generated=completed.isoformat(timespec="seconds"),
         quote=m["day"]+" "+m["time"],sample=m["sample"],reason=reason,model=DEFAULT_MODEL,
         target=goal,metric=metric,base=base,prediction=pred,headline=result["总判断"],
-        text={k:result[k] for k in FIELDS},board=m["board"] and m["board"]["time"],
+        text={k:result[k] for k in FIELDS},minuteReview=bool(m.get("intradayReview")),board=m["board"] and m["board"]["time"],
         missing=m["context"]["missing"],facts=facts)

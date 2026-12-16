@@ -17,6 +17,7 @@ function loadChart(){
  lib.onload=()=>{
   plot=echarts.init($('plot'))
   if(data?.market)chart(data.market)
+  window.intra?.chartReady()
  }
  lib.onerror=()=>{
   chartLoading=false
@@ -131,7 +132,7 @@ $('finder').querySelector('form').onsubmit=e=>{
  $('matches').querySelector('button,a')?.click()
 }
 document.addEventListener('keydown',e=>{
- if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!$('finder').open&&!e.target.matches('input,textarea')){
+ if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!$('finder').open&&!$('linePicker').open&&!e.target.matches('input,textarea')){
    e.preventDefault()
    $('lookup').click()
  }
@@ -188,7 +189,8 @@ function sectors(x){
     <div>${c?safe(c.state):z.best?safe(z.best.name):'待观察'}<span>${c?safe(c.name||'尚无候选'):z.best?'当日最强 '+change(z.best.pct):'开盘价代理'}</span></div>
     <div>${line(z.series)}<span>热度 ${fmt(z.heat)} ${change(z.delta,'',1)}</span></div></summary>
     ${x.auction?'':`<p>${hand} 前五日领涨股相对中军的涨幅差为 ${change(z.gap,' 个百分点',1)}，中军同期 ${change(z.cap5)}。${safe(z.tags.join('、'))}</p>`}
-    ${table(['成员','角色','开盘','涨跌','代码'],[...z.members].sort((a,b)=>(b.pct??-100)-(a.pct??-100)).map(s=>[stockAnchor(s.code,s.name),s.leader?'前十日领涨':s.cap?'中军':s.code===c?.new?'卡位候选':'组内',change(s.open),change(s.pct),safe(s.code)]))}
+    <button data-versus="${safe(z.title)}">对比板块、龙头与中军分时</button>
+    ${table(['成员','角色','开盘','涨跌','代码'],[...z.members].sort((a,b)=>(b.pct??-100)-(a.pct??-100)).map(s=>[stockAnchor(s.code,s.name)+' <button class="minuteLink" data-tape="'+safe(s.code)+'" data-group="'+safe(z.title)+'">分时</button>',s.leader?'前十日领涨':s.cap?'中军':s.code===c?.new?'卡位候选':'组内',change(s.open),change(s.pct),safe(s.code)]))}
     </details>`
  }).join('')||'<p>当前没有符合条件的板块。</p>'
  const boards=x.context.boards||x.context.lastBoards
@@ -203,7 +205,7 @@ function risk(x){
    return [k,v.n,change(v.open),change(v.premium),change(v.intra),v.sealed,v.down]
  }))+
  `<small>沪深过滤风险警示股等后估算，共 ${x.count} 只。各梯队等权，盘中未封板仍可能回封。</small>
- <details data-key="ladder"><summary>前排与晋级明细 · ${x.ladder.length} 只</summary>${table(['股票','昨日','当前','涨跌','开盘至今'],x.ladder.map(s=>[stockAnchor(s.s,s.name),s.y>0?s.y+' 板':'—',s.h?s.h+' 板':s.down?'跌停':s.failed?'炸板':'未封',change(s.r),change(s.intra)]))}</details>`
+ <details data-key="ladder"><summary>前排与晋级明细 · ${x.ladder.length} 只</summary>${table(['股票','昨日','当前','涨跌','开盘至今'],x.ladder.map(s=>[stockAnchor(s.s,s.name)+' <button class="minuteLink" data-tape="'+safe(s.s)+'">分时</button>',s.y>0?s.y+' 板':'—',s.h?s.h+' 板':s.down?'跌停':s.failed?'炸板':'未封',change(s.r),change(s.intra)]))}</details>`
  $('gap').innerHTML='<h2>高开兑现风险</h2>'+(x.auction?'<p>连续竞价后再看承接。</p>':
  `<p>高开至少 3% 的 ${a.n} 只中，${a.negative} 只低于开盘价，${a.red} 只跌破前收，开盘至今平均 ${change(a.intra)}。</p>
  ${table(['回落靠前','高开','当前','开盘至今'],a.examples.filter(v=>v.intra<0).slice(0,5).map(v=>[safe(v.name),change(v.open),change(v.pct),change(v.intra)]))}
@@ -260,6 +262,7 @@ function render(s){
  $('progress').textContent=[s.busy?'模型研判中 · '+s.busy:s.refresh,notice].filter(Boolean).join('　')
  $('errors').textContent=[s.error,s.modelError].filter(Boolean).join('　')
  if(!x){data=s;$('stamp').textContent='等待有效行情';return}
+ window.intra?.sync(s)
  if(s.received===data?.received&&s.history[0]?.generated===data?.history[0]?.generated&&x.sample===data?.market?.sample&&s.busy===data?.busy)return
  const prev=data
  data=s
