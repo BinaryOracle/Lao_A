@@ -154,6 +154,7 @@ def intraday_snapshot(m, report):
             龙头当日涨幅=theme.get("leader",{}).get("pct"),候选节点=candidate,
             核心股票=rows))
 
+    focus_codes={v.get("code") for v in report.get("focus", []) if isinstance(v, dict)}
     catalog={}
     for code,line in series.items():
         if line.get("kind")!="stock" or line_value(code) is None:continue
@@ -162,7 +163,13 @@ def intraday_snapshot(m, report):
                        round(line_value(code)-opening,3) if opening is not None else None]
     movers={code:row for code,row in catalog.items() if row[2] is not None}
     ranks=sorted(movers,key=lambda code:movers[code][2])
-    extremes=list(dict.fromkeys(ranks[-20:][::-1]+ranks[:20]))
+    # Keep the model's compact evidence centered on current short-term focal stocks.
+    # The broader extremes remain available as a noise check, but hot-theme roles
+    # and relay/negative-feedback names are always promoted into the evidence set.
+    focus_extremes=[code for code in focus_codes if code in catalog]
+    focus_extremes.sort(key=lambda code: (-(next((v.get("score", 0) for v in report.get("focus", [])
+        if v.get("code")==code), 0)), code))
+    extremes=list(dict.fromkeys(focus_extremes+ranks[-16:][::-1]+ranks[:16]))[:40]
 
     source_events=[]
     for event in (report.get("events",[])+report.get("highlights",[])):
@@ -205,6 +212,7 @@ def intraday_snapshot(m, report):
                     可比组合数=report.get("pairs"),规则筛选数=report.get("tested"),
                     当前扫描信号数=len(report.get("events",[])),全天强信号数=len(report.get("highlights",[]))),
                 板块全景=sector_rows,个股字段=["名称","较昨收涨幅","近5分钟变化","近15分钟变化","开盘至今涨幅差"],
+                人气股池=[v for v in report.get("focus", []) if isinstance(v, dict) and v.get("code") in catalog][:32],
                 分时异动股={code:catalog[code] for code in extremes},
                 分时规则信号=unique[:24],
                 可绘股票={code:row[0] for code,row in catalog.items()})
@@ -226,7 +234,7 @@ def assess_intraday(m, report, reason):
         "节点项含时间、板块、节点、证据、解读，可加分时规则编号（只能引用有效S编号，系统会附原始筛选证据）。"
         "分时组合至多4组，每组含名称、代码列表、对比目的、观察点，可加分时规则编号。至少2只股票，整体至多8条，股票必须来自可绘股票，必要时可添加分时规则信号中已给出的板块、中军或指数作为参照。"
         "风险清单至多4项，每项含等级（高、中、观察）、内容、证据。后续观察至多4项，写下一批行情可验证的条件。证据不足时输出空数组。"
-        "必须区分主线、活跃热点、异动、前期热点，不能把榜单或单点异动直接认作主线。重点观察指数与广度背离、板块强度扩散/收缩、龙头和中军分歧、老核心补跌、板内卡位及跟随、涨停/炸板/跌停反馈、强势股高开后兑现、利好兑现和冲高回落。"
+        "必须区分主线、活跃热点、异动、前期热点，不能把榜单或单点异动直接认作主线。优先关注输入中的人气股池，先解释主线龙头、卡位候选、中军、接力梯队和前期热点负反馈核心，再用全市场异动做交叉验证。重点观察指数与广度背离、板块强度扩散/收缩、龙头和中军分歧、老核心补跌、板内卡位及跟随、涨停/炸板/跌停反馈、强势股高开后兑现、利好兑现和冲高回落。"
         "只能引用输入中可核对的板块、股票、时间和数值。分时信号是统计筛选线索，不证明资金转移、接替关系或交易动机。"
         "对利好和高开要同时比较开盘涨幅、当前分时涨幅及近5/15分钟变化，只有数据支持时才称兑现或走弱。"
         "标注快照不完整、分钟缺失和样本局限，不得虚构新闻因果、概率、账户身份、市场信息或荐股，不得提供买卖指令。"

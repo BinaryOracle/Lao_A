@@ -58,9 +58,113 @@ def fetch_minutes(task):
         time.sleep(.15)
 
 
+def focus_stocks(market, limit=32):
+    """Rank short-term focal stocks from theme heat, structural roles and relay status."""
+    rows = {}
+
+    def add(stock, theme=None, role="", theme_rank=99, heat=0, category=""):
+        if not isinstance(stock, dict):
+            return
+        code = stock.get("code") or stock.get("new")
+        if not isinstance(code, str) or not code:
+            return
+        row = rows.setdefault(code, dict(code=code, name=stock.get("name") or code,
+            score=0.0, themes=[], roles=[], reasons=[], heat=0.0, pct=stock.get("pct")))
+        if stock.get("name"):
+            row["name"] = stock["name"]
+        if stock.get("pct") is not None:
+            row["pct"] = stock["pct"]
+        row["heat"] = max(row["heat"], heat)
+        row["score"] = max(row["score"], heat * .45 + max(0, 8-theme_rank) * .7)
+        if theme and theme not in row["themes"]:
+            row["themes"].append(theme)
+            row["score"] += 2 if len(row["themes"]) > 1 else 0
+        if role and role not in row["roles"]:
+            row["roles"].append(role)
+            row["score"] += {"龙头":18,"卡位候选":16,"板内最强":13,"中军":11,"板内强势":5}.get(role,0)
+        if theme:
+            tag = ("热门板块" if theme_rank < 6 else "板块观察") + " · " + theme
+            if tag not in row["reasons"]:
+                row["reasons"].append(tag)
+        if category == "主线":
+            row["score"] += 7
+        elif category == "活跃热点":
+            row["score"] += 4
+        elif category == "前期热点":
+            row["score"] += 5
+            tag = "前期热点核心"
+            if tag not in row["reasons"]:
+                row["reasons"].append(tag)
+
+    themes = sorted(market.get("themes", []), key=lambda z: z.get("heat") or 0, reverse=True)
+    for rank, theme in enumerate(themes):
+        title = theme.get("title")
+        heat = float(theme.get("heat") or 0)
+        category = theme.get("category", "")
+        add(theme.get("leader"), title, "龙头", rank, heat, category)
+        if theme.get("phase") in ("退潮", "弱势"):
+            code = (theme.get("leader") or {}).get("code")
+            if code in rows and "退潮老核心" not in rows[code]["reasons"]:
+                rows[code]["reasons"].append("退潮老核心")
+                rows[code]["score"] += 6
+        candidate = theme.get("candidate") or {}
+        if candidate.get("new"):
+            add(candidate, title, "卡位候选", rank, heat, category)
+        add(theme.get("best"), title, "板内最强", rank, heat, category)
+        for stock in theme.get("caps", []):
+            add(stock, title, "中军", rank, heat, category)
+        if rank < 6:
+            movers = sorted(theme.get("members", []),
+                key=lambda s: s.get("pct") if s.get("pct") is not None else -999, reverse=True)
+            for stock in movers[:2]:
+                add(stock, title, "板内强势", rank, heat, category)
+
+    boards = {row.get("s"): row for row in market.get("boardlist", []) if row.get("s")}
+    for stock in market.get("ladder", []):
+        boards[stock.get("s")] = stock
+    for code, stock in boards.items():
+        y, h = int(stock.get("y", 0) or 0), int(stock.get("h", 0) or 0)
+        failed, down = bool(stock.get("failed")), bool(stock.get("down"))
+        recover = bool(stock.get("recover"))
+        if not (h or y >= 2 or failed or down or recover):
+            continue
+        name = stock.get("name") or code
+        row = rows.setdefault(code, dict(code=code, name=name, score=0.0,
+            themes=[], roles=[], reasons=[], heat=0.0, pct=stock.get("r")))
+        row["name"] = name
+        row["pct"] = stock.get("r", row["pct"])
+        if h:
+            row["score"] += 18 + min(h, 4) * 3
+            reason = "今日" + str(h) + "板"
+            if "接力梯队" not in row["roles"]:
+                row["roles"].append("接力梯队")
+        elif y >= 2:
+            row["score"] += 12 + min(y, 5) * 2
+            reason = "昨日" + str(y) + "板"
+            if "高位接力" not in row["roles"]:
+                row["roles"].append("高位接力")
+        else:
+            reason = "炸板" if failed else "跌停" if down else "撬板"
+            row["score"] += 8
+            if reason not in row["roles"]:
+                row["roles"].append(reason)
+        if reason not in row["reasons"]:
+            row["reasons"].append(reason)
+        if failed or down or recover:
+            row["score"] += 5
+
+    ordered = sorted(rows.values(), key=lambda z:(-z["score"],-z["heat"],-(z.get("pct") or -999),z["code"]))
+    result=[]
+    for rank,row in enumerate(ordered[:limit],1):
+        result.append(dict(row,rank=rank,score=round(row["score"],1),
+                           themes=row["themes"][:3],roles=row["roles"][:4],reasons=row["reasons"][:4]))
+    return result
+
+
 def tracked(market):
     # Load the most useful comparisons first on a cold start.
     yield from INDICES
+    yield from (s["code"] for s in focus_stocks(market))
     for t in market["themes"]:
         yield t["leader"]["code"]
         if (t.get("candidate") or {}).get("new"):
@@ -117,6 +221,7 @@ class MinuteBook:
             lines = self.data["series"]
             self.data.update(time=clock, times=TIMES[:end+1])
             self.data["themes"] = [{k:t[k] for k in ("title","leader","members","caps")} for t in market["themes"]]
+            self.data["focus"] = focus_stocks(market)
             for code in dict.fromkeys([*tracked(market), *lines]):
                 q = quotes.get(code)
                 if not q or q[1][:8] != day.replace("-", "") or not (0 < q[5] < math.inf):
