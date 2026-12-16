@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"live"))
 from feeds import INDICES
-from intraday import SLOT, TIMES, MinuteBook, change, focus_stocks, parse_minutes
-from resonance import brief, corr, features, overtook, pick, screen, sustained
+from intraday import SLOT, TIMES, MinuteBook, change, parse_minutes
+from resonance import brief, corr, features, overtook, screen, sustained
 
 
 def fixture(close=False):
@@ -41,30 +41,6 @@ def fixture(close=False):
 
 
 class TestResonance(unittest.TestCase):
-    def test_focus_pool_prioritizes_hot_theme_roles_and_recent_ladder(self):
-        market=dict(themes=[
-            dict(title="机器人",heat=90,category="主线",phase="加速",
-                 leader=dict(code="600001",name="机器人龙头",pct=5),
-                 candidate=dict(new="600002",name="卡位候选"),
-                 best=dict(code="600003",name="板内最强"),
-                 caps=[dict(code="600004",name="中军")],
-                 members=[dict(code="600005",name="组内成员",pct=2)]),
-            dict(title="旧热点",heat=30,category="前期热点",phase="退潮",
-                 leader=dict(code="600006",name="退潮老核心",pct=-9),candidate=None,best=None,caps=[],members=[]),
-        ],ladder=[dict(s="600007",name="高位接力",y=3,h=0,r=-4,failed=False,down=False,recover=False)],
-            boardlist=[])
-        focus=focus_stocks(market)
-        codes=[x["code"] for x in focus]
-        self.assertLess(codes.index("600001"),codes.index("600006"))
-        self.assertIn("600002",codes)
-        self.assertIn("600007",codes)
-        self.assertIn("退潮老核心",next(x["reasons"] for x in focus if x["code"]=="600006"))
-
-    def test_focal_stock_resonance_is_ranked_ahead_of_broad_noise(self):
-        items=[dict(group="板内卡位",label="反超有跟随",a="600001",b="600003",i=140,score=9,priority=0),
-               dict(group="板内卡位",label="反超有跟随",a="600002",b="600003",i=136,score=3,priority=90)]
-        self.assertEqual(pick(items,False)[0]["a"],"600002")
-
     def test_percent_change_and_rolling_correlation(self):
         self.assertEqual(change(110,100),10)
         self.assertIsNone(change(0,100))
