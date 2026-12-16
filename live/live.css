@@ -262,7 +262,8 @@ section{box-shadow:0 2px 5px #12322f03}
 #lineChoices button:hover{background:#f6fbfa}
 #lineChoices span{display:flex;gap:7px;align-items:center;font-size:14px}
 #lineChoices i{border-top:3px solid var(--stroke);width:16px;flex-shrink:0}
-#lineChoices button:last-child i{border-top-style:dashed}
+#lineChoices .addLine{border-style:dashed;color:var(--accent);font-weight:650}
+#lineChoices b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #lineChoices em{font-style:normal;color:#668580;margin-left:auto}
 #lineChoices small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:4px 0}
 #lineChoices button>b{font-size:16px}
@@ -272,6 +273,8 @@ section{box-shadow:0 2px 5px #12322f03}
 #pairStats span{padding:0 12px;color:#546d73;font-size:12px;border-left:1px solid #dce6e3}
 #pairStats span:first-child{border:0}
 #pairStats strong{display:block;color:var(--ink);font-size:17px}
+#pairStats.multi{display:block;padding:0 8px}
+#pairStats.multi table{margin:0;font-size:12px}
 #pairRead{font-size:13px;padding:10px 0 4px;line-height:1.8}
 #pairRead small{display:block}
 .scans{border-left:1px solid var(--line);padding-left:20px;min-width:0}
@@ -355,4 +358,50 @@ section{box-shadow:0 2px 5px #12322f03}
  #heatmap .actions{gap:4px}
  #heatmap .actions button{padding-inline:4px}
  .tileTop select{flex:1}
+}
+
+/* Frozen AI review and its multi-stock comparisons */
+#deep,#frozenPanel{scroll-margin-top:65px}
+#deep .eyebrow{color:var(--accent);font-size:11px;font-weight:700}
+#deepTitle,#frozenTitle{margin:0}
+#deepStatus{margin:7px 0 13px}
+.deepSummary{background:#103e3d;color:#fff;border-radius:12px;padding:19px 21px}
+.deepStamp{display:flex;flex-wrap:wrap;gap:4px 15px;font-size:11px;color:#c1e5dd}
+.deepSummary h3{font-size:19px;line-height:1.5;margin:10px 0 5px}
+.deepSummary p{color:#e2f1ed;margin:0}
+.deepMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:13px}
+.deepMetrics>div{background:#ffffff12;border-radius:7px;padding:7px 10px;min-width:0}
+.deepMetrics small{color:#d3e9e4}
+.deepMetrics .large{font-size:18px}
+.deepHeading{margin:20px 0 8px;font-size:16px}
+.deepGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.deepCard,.nodeTrail article{padding:13px;border:1px solid #e2ece8;border-radius:9px;background:#f8fbfa;min-width:0;overflow-wrap:anywhere}
+.deepCardHead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;justify-content:space-between}
+.deepCardHead span{border-radius:4px;background:#e1efea;color:#176051;padding:1px 6px;font-size:11px}
+.deepCard p,.nodeTrail p{margin:4px 0 6px;line-height:1.55}
+.deepCard dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:9px 0 0;font-size:12px}
+.deepCard dt{font-weight:650;color:var(--accent)}
+.deepCard dd{margin:0}
+.deepCard button{display:block;margin-top:9px;color:var(--accent)}
+.deepEmpty{grid-column:1/-1;margin:0;padding:10px;border-radius:6px;background:#f4f8f6}
+.nodeTrail{display:grid;gap:7px}
+.nodeTrail article{display:grid;grid-template-columns:auto 1fr;gap:12px}
+.nodeTrail time{font-size:13px;font-weight:700;color:var(--accent)}
+.deepEvidence{display:block;color:#235f55;background:#e6f3ed;padding:5px 8px;border-radius:5px;margin:7px 0}
+.deepChecks{margin-top:16px}
+.deepChecks h3{margin:0 0 6px}
+.deepChecks ol{padding-left:20px;margin:0}
+.deepChecks li{margin:5px 0}
+.deepChip{display:inline-flex;gap:5px;align-items:center;padding:2px 7px;margin:2px 3px 2px 0;border:1px solid #dae8e2;background:#fff;border-radius:5px;font-size:12px}
+.deepChip::before{content:"";display:block;width:9px;height:3px;background:var(--dot)}
+#frozenPanel{margin-top:14px;border-top:1px solid #dbe8e3;padding-top:12px}
+#frozenPlot{height:315px}
+@media(max-width:600px){
+ .actions button{white-space:normal}
+ .deepSummary{padding:11px}
+ .deepSummary h3{font-size:16px}
+ .deepGrid,.deepMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .deepGrid{grid-template-columns:1fr}
+ #frozenPlot{height:250px}
+ #followLive,#deepRun{font-size:12px}
 }

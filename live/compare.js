@@ -1,7 +1,9 @@
 'use strict';
+const minuteColors=['#2560bc','#c34d12','#12877a','#8543b0','#ae356d','#65751e','#344963','#976a40']
+const maxMinuteLines=minuteColors.length
 // The home page owns state polling and the shared, lazily loaded ECharts library.
 window.intra = (() => {
- const colors=['#2560bc','#df6b23','#12877a']
+ const colors=minuteColors
  const typeNames={index:'指数',theme:'板块',stock:'个股',cap:'中军'}
  const wallKey='laoa.wall.v1'
  let report, market, desired, revision, pending, chart
@@ -10,7 +12,7 @@ window.intra = (() => {
  let watching=false, selected=false, scanMode='recent'
  const lines=()=>report.series
  const num=Number.isFinite
- const valid=c=>!!c&&Object.hasOwn(lines(),c)
+ const valid=c=>!!c&&Object.hasOwn(lines(),c)&&series(c).some(num)
  const idxs=()=>Object.keys(lines()).filter(k=>lines()[k].kind==='index')
  const name=k=>lines()[k]?.name||k
  const series=k=>lines()[k].values
@@ -126,12 +128,12 @@ window.intra = (() => {
    wallCursor(Math.min(241,Math.max(0,Math.round((e.clientX-box.left)/box.width*241))))
  }
  $('wall').onpointerleave=()=>wallCursor(-1)
- function distinct(a,b,c){
-   return [...new Set([a,b,c].filter(valid))]
+ function distinct(keys){
+   return [...new Set(keys.filter(valid))].slice(0,maxMinuteLines)
  }
  function choose(keys,mode='',hit=null,scroll=false){
-   const v=distinct(...keys)
-   if(v.length<2)return
+   const v=distinct(keys)
+   if(v.length<2)return false
    pair=v
    preset=mode
    highlight=hit
@@ -140,6 +142,7 @@ window.intra = (() => {
    selected=true
    draw()
    if(scroll)$('compare').scrollIntoView({block:'start'})
+   return true
  }
  const signals=()=>!report.closed&&scanMode==='day'?report.highlights:report.events
  function recommend(mode){
@@ -185,20 +188,19 @@ window.intra = (() => {
    if(e.target.dataset.preset){$("scanFilter").value="全部类型";recommend(e.target.dataset.preset)}
  }
  function choices(){
-   $('lineChoices').innerHTML=[0,1,2].map(i=>{
-     const k=pair[i]
+   $('lineChoices').innerHTML=pair.map((k,i)=>{
      return `<button data-pick="${i}" style="--stroke:${colors[i]}" aria-label="选择第 ${i+1} 条曲线">
-     <span><i></i><b>${k?safe(name(k)):'添加参照'}</b><em>⌄</em></span>
-     <small>${k?safe(tag(k)):'指数或其他标的'}</small>${k?change(series(k)[last()]):''}</button>`
-   }).join('')
+     <span><i></i><b>${safe(name(k))}</b><em>⌄</em></span>
+     <small>${safe(tag(k))}</small>${change(series(k)[last()])}</button>`
+   }).join('')+(pair.length<maxMinuteLines?`<button class="addLine" data-pick="${pair.length}">＋ 添加标的<small>${pair.length} / ${maxMinuteLines} 条</small></button>`:'')
  }
  function pickerResults(){
    const q=$('lineSearch').value.trim().toLowerCase()
-   const codes=Object.keys(lines()).filter(k=>(kind==='全部'||typeNames[lines()[k].kind]===kind)&&
+   const codes=Object.keys(lines()).filter(k=>valid(k)&&(kind==='全部'||typeNames[lines()[k].kind]===kind)&&
      (!q||(name(k)+' '+k+' '+tag(k)).toLowerCase().includes(q)))
    const priority=k=>({theme:0,index:1,cap:2,stock:3})[lines()[k].kind]
    codes.sort((a,b)=>priority(a)-priority(b))
-   $('pickerList').innerHTML=(picker===2&&!q?'<button type="button" data-line="">移除第三条曲线</button>':'')+
+   $('pickerList').innerHTML=(pair.length>2&&picker<pair.length&&!q?'<button type="button" data-line="">移除该曲线</button>':'')+
     codes.map(k=>`<button type="button" data-line="${safe(k)}" ${pair.includes(k)&&k!==pair[picker]?'disabled':''}><b>${safe(name(k))}</b><small>${safe(lines()[k].kind==='stock'?k+' · ':'')}${safe(tag(k))}</small>${change(series(k)[last()])}</button>`).join('')+
     (codes.length?'':'<p class="fine">未找到对应曲线，请尝试当前板块成员或接力观察股。</p>')
    $('pickerList').scrollTop=0
@@ -240,13 +242,11 @@ window.intra = (() => {
    if(period==='30')return [Math.max(right>=121?121:0,right-30),right]
    return [0,right]
  }
- function stats(from,end){
-   const [a,b]=pair.map(series)
-   const gaps=[], dx=[], dy=[]
+ function measure(a,b,from,end){
+   const dx=[], dy=[]
    let cross, same=0, moving=0
    for(let i=from;i<=end;i++){
      if(!num(a[i])||!num(b[i]))continue
-     gaps.push(a[i]-b[i])
      if(i===from||i===121||!num(a[i-1])||!num(b[i-1]))continue
      const x=a[i]-a[i-1],y=b[i]-b[i-1]
      dx.push(x);dy.push(y)
@@ -262,11 +262,19 @@ window.intra = (() => {
      if(denom>1e-10)r=dot(dx,dy,ax,ay)/denom
    }
    const gap=num(a[end])&&num(b[end])?a[end]-b[end]:null
-   $('pairStats').innerHTML=[['区间相关',fmt(r,2)],['同向占比',moving>=3?fmt(100*same/moving,0)+'%':'—'],['末点差（百分点）',change(gap,'')],['最近交叉',cross||'—']].map(([k,v])=>`<span>${k}<strong>${v}</strong></span>`).join('')
+   return [fmt(r,2),moving>=3?fmt(100*same/moving,0)+'%':'—',change(gap,''),cross||'—',dx.length]
+ }
+ function stats(from,end){
+   const metrics=['区间相关','同向占比','末点差（百分点）','最近交叉']
+   const rows=pair.slice(1).map(k=>[safe(name(k)),...measure(series(pair[0]),series(k),from,end)])
+   const multi=rows.length>1
+   $('pairStats').classList.toggle('multi',multi)
+   $('pairStats').innerHTML=multi?table(['对比标的',...metrics,'样本数'],rows):
+     metrics.map((k,i)=>`<span>${k}<strong>${rows[0][i+1]}</strong></span>`).join('')
    const e=highlight
    const msg=e?`<b>${report.times[e.i]} · ${safe(e.label)}</b>　${safe(e.theme)}　5 分钟内，${safe(name(e.a))} ${change(e.da,'')}、${safe(name(e.b))} ${change(e.db,'')} 个百分点。${num(e.corr)?'10 分钟相关 '+fmt(e.corr,2)+'。':e.followers+'/'+e.peers+' 只同伴走强。'}`:
-     (preset?'该类型尚无入选信号，显示观察组合。':'')+(!gaps.length?'当前区间缺少共同数据。':r==null?'共同波动样本不足或存在走平，暂不判断相关性。':'')
-   $('pairRead').innerHTML=msg+`<small>仅比较前两条线 · ${dx.length} 组有效分钟变化，双方均有变动 ${moving} 组 · 差值按第一条减第二条，基于较昨收涨幅。${base==='start'?'区间归零只改变绘图基准。':''}</small>`
+     (preset?'该类型尚无入选信号，显示观察组合。':'')
+   $('pairRead').innerHTML=msg+`<small>以首条曲线 ${safe(name(pair[0]))} 为参照 · ${multi?'每行单独计算。':'共同分钟变化样本 '+rows[0].at(-1)+' 组。'} 末点差为参照减该标的。${base==='start'?'区间归零只改变绘图基准。':''}</small>`
  }
  function plotLines(){
    if(!report||!pair.length||$('overlay').hidden)return
@@ -294,7 +302,7 @@ window.intra = (() => {
       const values=indexes.map(i=>i<0||!num(v[i])?null:base==='prior'?v[i]:start===undefined||i<start?null:+(v[i]-v[start]).toFixed(3))
       const at=e?indexes.indexOf(e.i):-1
       return {name:name(k),type:'line',data:values,symbol:'circle',showSymbol:values.length<3,connectNulls:false,
-       lineStyle:{width:j===2?1.6:2.1,type:j===2?'dashed':'solid'},
+       lineStyle:{width:j===0?2.6:1.85,type:lines()[k].kind==='stock'?'solid':'dashed'},
        markLine:j?undefined:{symbol:'none',silent:true,data:marks},
        markPoint:at>=0&&num(values[at])&&j<2?{symbol:'circle',symbolSize:9,itemStyle:{borderColor:'white',borderWidth:1.5},data:[{coord:[at,values[at]]}]}:undefined}
     })},true)
@@ -322,7 +330,17 @@ window.intra = (() => {
      choose([z.tape,z.group?'@'+z.group:benchmark,benchmark],'',null,true)
    }
  }
- let requestChoice
+ let requestChoice, requestedCodes
+ function liveGroup(codes){
+   if(report){
+     if(!choose(codes,'',null,true))$('minStatus').textContent='当前交易日不足两条对应曲线。可返回 AI 研判查看原快照。'
+   }else{
+     requestedCodes=codes
+     watching=true
+     fetchReport()
+   }
+   $('compare').scrollIntoView({block:'start'})
+ }
  document.addEventListener('click',e=>{
    const el=e.target.closest('[data-zoom],[data-versus],[data-tape]')
    if(!el)return
@@ -362,13 +380,14 @@ window.intra = (() => {
      $('overlay').hidden=false
      $('minClock').textContent=next.day+' '+next.time+' 北京时间 · '+(next.closed?'全日复核':'分钟采样')
      wall();commentary(desired)
-     if(first||(!selected&&!wasClosed&&report.closed)||!pair.every(valid)){
+     if(first||(!selected&&!wasClosed&&report.closed)||distinct(pair).length<2){
        scanMode=!next.closed&&!next.events.length?'day':'recent'
        const e=signals().find(h=>h.group==='跨板龙头'&&h.label==='此消彼长')||signals()[0]
        if(e)choose([e.a,e.b,e.group.includes('指数')?null:benchmark],e.group,e)
        else recommend('板块与指数')
        selected=false
      }else{
+       pair=distinct(pair)
        if(!selected&&scanMode==="recent"&&next.events.length&&!highlight){
          const e=next.events[0]
          choose([e.a,e.b,e.group.includes('指数')?null:benchmark],e.group,e)
@@ -378,6 +397,7 @@ window.intra = (() => {
        draw()
      }
      if(requestChoice){openComparison(requestChoice);requestChoice=null}
+     if(requestedCodes){const codes=requestedCodes;requestedCodes=null;liveGroup(codes)}
      revision=snapshot.intraday
    }catch(err){
      $('minStatus').innerHTML='分时数据暂时不可用，稍后自动重试。 <button id="minRetry">立即重试</button>'
@@ -404,5 +424,5 @@ window.intra = (() => {
  },{rootMargin:'300px 0px'})
  observer.observe($('heatmap'));observer.observe($('compare'))
  if(data?.market)sync(data)
- return {sync,chartReady:plotLines}
+ return {sync,chartReady:plotLines,liveGroup}
 })()

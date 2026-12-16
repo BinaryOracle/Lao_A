@@ -6,23 +6,23 @@
 <meta name="theme-color" content="#113637">
 <title>老 A · 短线盘面</title>
 <script>window.firstState=fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)}).catch(()=>null)</script>
-<link rel="stylesheet" href="live.css?v=5">
+<link rel="stylesheet" href="live.css?v=6">
 
-<script defer src="live.js?v=6"></script>
-<script defer src="compare.js?v=1"></script>
+<script defer src="live.js?v=7"></script>
+<script defer src="compare.js?v=2"></script>
 </head>
 <body>
 <header><div class="wrap line">
 <a class="brand" href="live.html"><svg viewBox="0 0 36 32" width="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 26 13 14 19 20 32 4M22 4H32V14"/></svg>老 A</a>
 <nav aria-label="站点"><a aria-current="page" href="#overview">短线盘面</a><a href="龙虎榜.html">龙虎榜</a><a href="A股情绪与板块周期.html">历史研究</a></nav>
 <span id="session"></span></div></header>
-<div class="subnav"><div class="wrap"><nav aria-label="盘面导航"><a href="#overview" class="current">市场总览</a><a href="#heatmap">板块分时</a><a href="#compare">共振卡位</a><a href="#sector">板块周期</a><a href="#risk">接力风险</a><a href="#ai">AI 研判</a><a href="#flow">席位资金</a><a href="#news">消息催化</a></nav>
+<div class="subnav"><div class="wrap"><nav aria-label="盘面导航"><a href="#overview" class="current">市场总览</a><a href="#heatmap">板块分时</a><a href="#compare">共振卡位</a><a href="#deep">盘中 AI</a><a href="#sector">板块周期</a><a href="#risk">接力风险</a><a href="#ai">AI 研判</a><a href="#flow">席位资金</a><a href="#news">消息催化</a></nav>
 <button id="lookup" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索股票或板块 <kbd>/</kbd></button></div></div>
 <dialog id="finder" aria-label="搜索股票或板块">
 <form method="dialog" class="line"><input id="term" type="search" autocomplete="off" placeholder="输入股票名称、代码或板块" aria-label="搜索名称或代码"><button type="button" id="closeFinder">关闭</button></form><div id="matches"></div>
 </dialog><main class="wrap">
 <div class="line top" id="overview"><div><small id="stamp">正在连接行情服务…</small><h1 id="title">市场情绪</h1></div>
-<div class="actions"><button id="read">同步看板</button><button class="primary" id="review" title="重新采集行情并调用模型" disabled>刷新并深度研判</button></div></div>
+<div class="actions"><button id="read">同步看板</button><button id="review" title="重新采集行情并调用模型" disabled>刷新并深度研判</button><button class="primary" id="intradayAI" aria-controls="deep" disabled>盘中全面 AI 分析</button></div></div>
 <div role="status" id="progress"></div><div role="alert" id="errors"></div>
 <div id="tape"></div>
 <div id="brief"></div>
@@ -62,6 +62,16 @@
 <p>同一组合 12 分钟内去重。盘中突出近期异动，收盘后要求完整的后续 10 分钟，普通信号需其中至少 7 分钟、期末及收盘都保留双方各自至少四成位移。卡位要求有跟随、后续持续领先且收盘仍占优。按强度和类型去重，最多保留 8 组。样本来自固定板块与当天接力观察池，结果为观察线索，无法证明资金转移或交易动机。</p>
 </details></div></section>
 <dialog id="linePicker" aria-label="选择叠图标的"><form method="dialog" class="line"><input type="search" id="lineSearch" placeholder="输入板块、股名或代码" aria-label="筛选对比曲线" autocomplete="off"><button value="cancel" type="button" id="pickerClose">关闭</button></form><div id="pickerTypes" class="tabs"></div><div id="pickerList"></div></dialog>
+<section id="deep" aria-labelledby="deepTitle">
+<div class="line"><div><small class="eyebrow">盘面快照</small><h2 id="deepTitle">盘中全面 AI 分析</h2></div><button id="deepRun" class="primary" disabled>分析当前盘面</button></div>
+<p id="deepStatus" class="fine" role="status">等待行情。盘中可手动采集快照并研判。</p>
+<div id="deepReport"></div>
+<div id="frozenPanel" hidden>
+<div class="line"><div><h3 id="frozenTitle">快照分时对比</h3><small id="frozenStamp"></small></div><button id="followLive" type="button">在实时叠图跟踪</button></div>
+<p id="frozenStatus" class="fine" role="status"></p>
+<div id="frozenLegend"></div><div id="frozenPlot" role="img" aria-labelledby="frozenTitle"></div>
+</div>
+</section>
 <section id="sector"><div class="line"><h2>板块周期与卡位</h2><small>固定观察组 · 展开查看成员及卡位条件</small></div>
 <div id="outline"></div><div class="tabs" id="filters"></div><div id="themes"></div><div id="moreThemes"></div><div id="outside"></div></section>
 <div class="grid" id="risk"><section id="relay"></section><section id="gap"></section></div>

@@ -11,6 +11,8 @@ import service as svc
 import analyst
 import feeds
 import engine
+from resonance import screen
+from test_intraday import fixture
 
 
 def at(hm, day="2026-12-15"):
@@ -102,3 +104,70 @@ class TestLive(unittest.TestCase):
             svc.Handler.do_POST(h)
             self.assertEqual(h.reply.call_args.args[0],409)
             task.assert_not_called()
+
+    def test_intraday_post_uses_the_shared_manual_budget_and_same_origin(self):
+        h=Mock(path="/analyze/intraday",headers={"X-Lao-Action":"intraday","Sec-Fetch-Site":"cross-site"})
+        svc.Handler.do_POST(h)
+        self.assertEqual(h.reply.call_args.args[0],403)
+        h.headers["Sec-Fetch-Site"]="same-origin"
+        t=at("13:20")
+        c=dict(day="2026-12-15",calls={"manual":12})
+        with patch.object(svc,"now",return_value=t),patch.object(svc,"LATEST",dict(day=c["day"],auction=False)), \
+                patch.object(svc,"CONTROL",c),patch.object(svc,"MANUAL",0),patch.object(svc,"REFRESH",""), \
+                patch.object(svc,"state"),patch.object(svc.threading,"Thread") as worker:
+            svc.Handler.do_POST(h)
+            self.assertEqual(h.reply.call_args.args[0],429)
+            worker.assert_not_called()
+            c["calls"]["manual"]=0
+            svc.Handler.do_POST(h)
+            self.assertEqual(h.reply.call_args.args[0],202)
+            self.assertEqual(worker.call_args.kwargs["args"],(t,False,False,True))
+            svc.REFRESH=""
+            h.path="/analyze"
+            h.headers["X-Lao-Action"]="review"
+            svc.Handler.do_POST(h)
+            self.assertEqual(h.reply.call_args.args[0],429)
+
+    def test_intraday_rejects_mixed_times_and_filters_relay_references(self):
+        d,theme=fixture()
+        report=screen(d,[theme])
+        for s in [theme["leader"],*theme["caps"]]:s["pct"]=1
+        market=dict(day=d["day"],time=d["time"],prior="2026-12-15",auction=False,indices=[],events=[],
+            previous="分歧",board=None,history=[],gaps={},ladder=[],trail=[],timeline=[],
+            sample=d["day"]+"T"+d["time"]+":05+08:00",
+            market=dict(cycle=51,gain=50,pain=37),wide=dict(share=58),themes=[theme],
+            groups={k:{} for k in ("昨日涨停","昨日三板及以上","今日涨停","今日跌停","今日炸板","高位断板")},
+            context=dict(missing=[],news=[dict(time="2026-12-16 15:30:00",title="不应进入快照")]))
+        with self.assertRaisesRegex(ValueError,"快照时点不一致"):
+            analyst.assess_intraday(dict(market,time="13:40"),report,"测试")
+        answer=dict(总览="观察组短时修复但跟随需要确认",情绪阶段="赚钱效应回升且亏钱效应收敛",
+            板块研判=[dict(板块="不存在",判断="判断",依据="依据"),dict(板块=theme["title"],判断="分歧",依据="中军表现")],
+            分时组合=[dict(名称="三股比较",代码列表=["600002","600001","600003","999999","600001"],分时规则编号="S1"),
+                      dict(名称="无效",代码列表=["999999","600001"])],
+            关键节点=[dict(时间="15:00",节点="无效",证据="没有"),dict(节点="候选反超",分时规则编号="S1")],
+            风险清单=[],后续观察=[])
+        result=dict(model=analyst.DEFAULT_MODEL,choices=[dict(message=dict(content=json.dumps(answer)))])
+        with tempfile.TemporaryDirectory() as root,patch.dict("os.environ",{"CREDENTIALS_DIRECTORY":root}), \
+                patch.object(analyst,"now",return_value=at(d["time"],d["day"])),patch.object(analyst,"relay",return_value=result) as relay:
+            (Path(root)/"relay").write_text("token-for-tests")
+            item=analyst.assess_intraday(market,report,"测试")
+        payload=json.loads(relay.call_args.args[2]["messages"][1]["content"])
+        self.assertNotIn('"values"',json.dumps(payload))
+        self.assertEqual(payload["快讯"],[])
+        self.assertEqual(len(item["results"]["板块研判"]),1)
+        self.assertEqual(item["results"]["分时组合"][0]["代码列表"],["600002","600001","600003"])
+        self.assertEqual(len(item["results"]["分时组合"]),1)
+        self.assertEqual(len(item["results"]["关键节点"]),1)
+        self.assertEqual(item["plot"]["time"],market["time"])
+        self.assertEqual(set(item["plot"]["series"]),{"600002","600001","600003"})
+        self.assertEqual(item["plot"]["series"]["600002"]["values"],report["series"]["600002"]["values"])
+
+    def test_failed_intraday_analysis_keeps_the_previous_result(self):
+        with patch.object(svc,"assess_intraday",side_effect=RuntimeError("Relay HTTP 503")), \
+                patch.object(svc,"BUSY","盘中全面 AI 分析"),patch.object(svc,"FAIL",""), \
+                patch.object(svc,"INTRADAY_ANALYSIS",{"quote":"旧快照"}),patch.object(svc,"state"):
+            with self.assertLogs(level="ERROR"):
+                svc.analyze_intraday_snapshot({},{},"盘中全面 AI 分析")
+            self.assertEqual(svc.INTRADAY_ANALYSIS,{"quote":"旧快照"})
+            self.assertEqual(svc.BUSY,"")
+            self.assertIn("Relay HTTP 503",svc.FAIL)

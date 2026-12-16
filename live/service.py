@@ -14,7 +14,7 @@ import socket
 from feeds import now, quotes, context, sessions
 from engine import evaluate, events
 from intraday import MinuteBook
-from analyst import assess, score, board_summary
+from analyst import assess, assess_intraday, score, board_summary
 
 STATE=Path(os.getenv("LIVE_STATE","/var/lib/lao-a-live"))
 PUBLIC=Path(os.getenv("PUBLIC_DIR","/var/www/lao-a"))
@@ -36,6 +36,8 @@ LAST=""
 MANUAL=0.
 CACHED=b'{}'
 MINUTES=None
+INTRADAY_ANALYSIS=None
+INTRADAY_PLOT=b"{}"
 
 
 def dump(obj):
@@ -93,9 +95,19 @@ def due(t):
 
 def state():
     global CACHED
-    CACHED=dump(dict(market=LATEST,intraday=MINUTES.snapshot[0] if MINUTES else "",history=HISTORY[-100:][::-1],busy=BUSY,refresh=REFRESH,
+    stamp=now()
+    current=CONTROL if CONTROL.get("day")==str(stamp.date()) else {}
+    CACHED=dump(dict(market=LATEST,intraday=MINUTES.snapshot[0] if MINUTES else "",history=HISTORY[-100:][::-1],
+                     intradayAnalysis=INTRADAY_ANALYSIS,busy=BUSY,refresh=REFRESH,
                      error=ERROR,modelError=FAIL,schedule=SLOTS,
-                     used=sum(CONTROL.get("calls",{}).values()),received=now().isoformat(timespec="seconds")))
+                     manualUsed=current.get("calls",{}).get("manual",0),
+                     canAnalyze=bool(LATEST and LATEST["day"]==str(stamp.date()) and not LATEST["auction"] and continuous(stamp)),
+                     used=sum(CONTROL.get("calls",{}).values()),received=stamp.isoformat(timespec="seconds")))
+
+
+def continuous(t):
+    hm=t.strftime("%H:%M")
+    return "09:30"<=hm<"11:30" or "13:00"<=hm<"15:00"
 
 
 def minutes_ready():
@@ -150,6 +162,29 @@ def analyze(x,reason,is_open):
             state()
 
 
+def analyze_intraday_snapshot(market,report,reason):
+    global BUSY,FAIL,INTRADAY_ANALYSIS,INTRADAY_PLOT
+    try:
+        item=assess_intraday(market,report,reason)
+        facts=item.pop("facts")
+        store(STATE/"evidence"/(item["issued"][:19].replace(":","-")+"-intraday.json.gz"),facts)
+        store(STATE/"intraday-analysis.json",item)
+        plot=dump(dict(item.pop("plot"),issued=item["issued"]))
+        with LOCK:
+            INTRADAY_PLOT=plot
+            INTRADAY_ANALYSIS=item
+            FAIL=""
+            logging.info("AI 盘中全局分析完成 %s %s",item["quote"],item["model"])
+    except Exception as e:
+        logging.error("intraday AI failed %s",type(e).__name__)
+        with LOCK:
+            FAIL="盘中全面分析未完成，保留上一次结果。"+(str(e) if isinstance(e,RuntimeError) and str(e).startswith("Relay HTTP ") else type(e).__name__)
+    finally:
+        with LOCK:
+            BUSY=""
+            state()
+
+
 def minute_point(x):
     m=x["market"]
     return dict(time=x["time"],gain=m["gain"] if m else None,pain=m["pain"] if m else None,
@@ -158,7 +193,7 @@ def minute_point(x):
                 failed=x["groups"]["今日炸板"]["n"],premium=x["groups"]["昨日涨停"]["premium"])
 
 
-def run(t,manual=False,boot=False):
+def run(t,manual=False,boot=False,global_ai=False):
     global LATEST,ERROR,REFRESH,BUSY,FAIL
     with SCAN:
         try:
@@ -166,6 +201,9 @@ def run(t,manual=False,boot=False):
                 REFRESH="正在获取行情"
                 state()
             p=plan(t,session(t))
+            if global_ai:
+                if not p["today"] or not continuous(t):
+                    raise ValueError("盘中全面分析仅在连续竞价时段开放")
             day=p["day"]
             d=str(t.date())
             slot,label=due(t) if p["today"] else ("","")
@@ -224,7 +262,7 @@ def run(t,manual=False,boot=False):
                 trigger=False
             if trigger and (t.timestamp()-ctrl["lastEvent"]<600 or ctrl["calls"]["event"]>=8):
                 trigger=False
-            fresh_context=manual or scheduled or trigger or not recent or boot or t.minute%5==0 or (
+            fresh_context=manual or global_ai or scheduled or trigger or not recent or boot or t.minute%5==0 or (
                 old and old.get("auction") and not x["auction"])
             if fresh_context:
                 x["context"]=context(day,set(base["names"])|{v["s"] for v in x["ladder"]},not p["auction"])
@@ -234,7 +272,7 @@ def run(t,manual=False,boot=False):
             if fresh_context and "boards" in x["context"]["missing"] and recent:
                 x["context"]["lastBoards"]=old["context"].get("boards") or old["context"].get("lastBoards")
             with LOCK:
-                if boot or manual or scheduled or trigger or not p["active"]:
+                if boot or manual or global_ai or scheduled or trigger or not p["active"]:
                     logging.info("sample %s %s %s n=%s board=%s missing=%s",day,x["time"],p["stage"],
                                  x["wide"]["n"],bool(x["board"]),x["context"]["missing"])
                 if x["time"] in ["11:30","15:00"]:
@@ -248,19 +286,29 @@ def run(t,manual=False,boot=False):
                 if new or ctrl.get("pending",[])!=pending:
                     ctrl["pending"]=pending
                     store(STATE/"control.json",ctrl)
-                if manual or scheduled or trigger:
-                    why="手动深度研判" if manual else label if scheduled else "节点 · "+queued[0]["text"]
-                    kind="manual" if manual else "timer" if scheduled else "event"
+                if manual or global_ai or scheduled or trigger:
+                    why="盘中全面 AI 分析" if global_ai else "手动深度研判" if manual else label if scheduled else "节点 · "+queued[0]["text"]
+                    kind="manual" if manual or global_ai else "timer" if scheduled else "event"
+                    if global_ai:
+                        # The book publishes immutable bytes as a unit. Read that version once.
+                        report=json.loads(MINUTES.snapshot[1]) if MINUTES else {}
+                        if report.get("day")!=x["day"] or report.get("time")!=x["time"]:
+                            raise ValueError("分钟快照与行情时点不一致，请稍后重试")
+                        if report.get("closed") or not report.get("coverage"):
+                            raise ValueError("当前没有可用的盘中连续竞价快照")
                     if BUSY:
-                        if manual:FAIL="已有研判正在生成"
-                    elif reserve(kind,slot if scheduled and not manual else "",d,t.timestamp()):
-                        if ctrl.get("pending"):
+                        if manual or global_ai:FAIL="已有研判正在生成"
+                    elif reserve(kind,slot if scheduled and not manual and not global_ai else "",d,t.timestamp()):
+                        if ctrl.get("pending") and not global_ai:
                             ctrl["pending"]=[]
                             store(STATE/"control.json",ctrl)
                         BUSY=why
                         FAIL=""
-                        MODEL.submit(analyze,x,why,p["today"])
-                    elif manual:FAIL="今日手动研判已达 12 次"
+                        if global_ai:
+                            MODEL.submit(analyze_intraday_snapshot,x,report,why)
+                        else:
+                            MODEL.submit(analyze,x,why,p["today"])
+                    elif manual or global_ai:FAIL="今日手动研判已达 12 次"
         except Exception as e:
             logging.error("sample failed %s",type(e).__name__)
             with LOCK:
@@ -310,32 +358,44 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=="/intraday":
             return self.reply(200,MINUTES.snapshot[1] if MINUTES else b'{}')
+        if self.path=="/analysis-plot":
+            return self.reply(200,INTRADAY_PLOT)
         if self.path!="/state":return self.reply(404,b"{}")
         self.reply(200,CACHED)
 
     def do_POST(self):
         global MANUAL,REFRESH
-        if self.path!="/analyze" or self.headers.get("X-Lao-Action")!="review" or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
+        action={"/analyze":"review","/analyze/intraday":"intraday"}.get(self.path)
+        if not action or self.headers.get("X-Lao-Action")!=action or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
             return self.reply(403,b"{}")
         with LOCK:
             if BUSY or REFRESH or SCAN.locked():return self.reply(409,dump({"message":"正在更新，请稍后再试"}))
+            t=now()
+            if action=="intraday":
+                if not continuous(t):
+                    return self.reply(409,dump({"message":"盘中全面分析仅在连续竞价时段开放"}))
+                if not LATEST or LATEST.get("day")!=str(t.date()) or LATEST.get("auction"):
+                    return self.reply(409,dump({"message":"当日连续竞价行情尚未就绪"}))
             if time.time()-MANUAL<60:return self.reply(429,dump({"message":"请间隔一分钟再请求"}))
-            if controls(str(now().date()))["calls"]["manual"]>=12:
+            if controls(str(t.date()))["calls"]["manual"]>=12:
                 return self.reply(429,dump({"message":"今日手动研判已达 12 次"}))
             MANUAL=time.time()
-            REFRESH="正在刷新并请求研判"
+            REFRESH="正在刷新快照并请求"+("盘中全面分析" if action=="intraday" else "研判")
             state()
-            threading.Thread(target=run,args=(now(),True),daemon=True).start()
-        self.reply(202,dump({"message":"已提交深度研判"}))
+            threading.Thread(target=run,args=(t,action=="review",False,action=="intraday"),daemon=True).start()
+        self.reply(202,dump({"message":"已提交盘中全面分析" if action=="intraday" else "已提交深度研判"}))
 
 
 def main():
-    global LATEST,HISTORY,CONTROL,MINUTES
+    global LATEST,HISTORY,CONTROL,MINUTES,INTRADAY_ANALYSIS,INTRADAY_PLOT
     logging.basicConfig(level=logging.INFO,format="%(message)s")
     MINUTES=MinuteBook(STATE/"intraday.json.gz", minutes_ready)
     LATEST=read(STATE/"latest.json")
     HISTORY=read(STATE/"history.json",[])
     CONTROL=read(STATE/"control.json",{})
+    INTRADAY_ANALYSIS=read(STATE/"intraday-analysis.json")
+    if INTRADAY_ANALYSIS:
+        INTRADAY_PLOT=dump(dict(INTRADAY_ANALYSIS.pop("plot"),issued=INTRADAY_ANALYSIS["issued"]))
     for record in HISTORY[-100:]:
         if "missing" not in record:
             key=record["issued"][:19].replace(":","-")+".json.gz"

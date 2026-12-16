@@ -12,14 +12,27 @@ const root=path.resolve(__dirname,'..')
  try{
   for(const width of [1360,390]){
    const errors=[]
+   const posts=[]
+   let analysis=null
+   let plotReads=0
    const page=await browser.newPage({viewport:{width,height:900}})
    page.setDefaultTimeout(local?7500:25000)
    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-   page.on('request',r=>{if(r.method()==='POST')errors.push('Unexpected POST')})
+   page.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname)})
+   const stocks=local&&Object.keys(report.series).filter(k=>report.series[k].kind==='stock'&&
+      Number.isFinite(report.series[k].values.at(-1))&&!['000158','002685'].includes(k)).slice(0,6)
+   const snapshotCodes=local&&stocks.slice(0,4)
+   if(local)await page.clock.setFixedTime(new Date('2026-12-16T13:58:05+08:00'))
    if(local)await page.route('https://test.invalid/**',async r=>{
     const f=new URL(r.request().url()).pathname.split('/').at(-1)
-    if(f==='state')return r.fulfill({json:fixture})
+    if(f==='state')return r.fulfill({json:{...fixture,canAnalyze:true,manualUsed:analysis?1:0,intradayAnalysis:analysis}})
     if(f==='intraday')return r.fulfill({json:report})
+    if(f==='analysis-plot'){
+      plotReads++
+      const {day,time,times}=report
+      return r.fulfill({json:{issued:analysis.issued,day,time,times,
+        series:Object.fromEntries(snapshotCodes.map(k=>[k,report.series[k]]))}})
+    }
     if(f==='favicon.ico')return r.fulfill({status:204})
     await r.fulfill({path:path.join(root,f==='echarts.min.js'?'radar':'live',f||'live.html')})
    })
@@ -89,6 +102,39 @@ const root=path.resolve(__dirname,'..')
    await click('[data-versus]')
    assert.match(await $('#lineChoices').innerText(),/中军/)
    await click('#themes details[open] [data-tape]')
+   if(local){
+    await page.route('**/api/analyze/intraday',async r=>{
+     assert.equal(r.request().headers()['x-lao-action'],'intraday')
+     const quote=report.day+' '+report.time
+     analysis={issued:quote+' 封存编号',quote,sample:quote,generated:quote,model:'gpt-6.3-astra',
+      coverage:report.coverage,lineCount:report.lineCount,metrics:[['情绪分',51,'分']],
+      results:{总览:'分时分歧扩散，接力等待确认',情绪阶段:'跌停反馈收敛',
+        板块研判:[{板块:'测试板块',类别:'主线',判断:'分歧',依据:'中军强度减弱',确认条件:'中军回暖',转弱条件:'核心补跌'}],
+        关键节点:[],分时组合:[{名称:'四股同屏',代码列表:snapshotCodes,曲线:snapshotCodes.map(k=>report.series[k].name),
+          对比目的:'观察龙头与跟随股变化',观察点:'比较分时先后顺序'}],风险清单:[],后续观察:['观察板块跟随']}}
+     await r.fulfill({status:202,json:{message:'已提交'}})
+    })
+    assert.deepEqual(posts,[])
+    await click('#intradayAI')
+    await $('[data-frozen="0"]').waitFor()
+    assert.deepEqual(posts,['/lao-a/api/analyze/intraday'])
+    assert.equal(plotReads,0)
+    await click('[data-frozen="0"]')
+    await $('#frozenPlot canvas').waitFor({state:'attached'})
+    assert.equal(await page.locator('#frozenLegend .deepChip').count(),4)
+    assert.equal(plotReads,1)
+    await layout()
+    await shot('intraday-ai','#deep')
+    await click('#followLive')
+    assert.equal(await page.locator('#pairStats tbody tr').count(),3)
+    for(const code of [...stocks.slice(4),'000158','002685'])await pick(await page.locator('#lineChoices button').count()-1,code)
+    assert.equal(await page.locator('#lineChoices button').count(),8)
+    assert.equal(await page.locator('#lineChoices .addLine').count(),0)
+    assert.equal(await page.locator('#pairStats tbody tr').count(),7)
+    await click('[data-pick="7"]')
+    await click('[data-line=""]')
+    assert.equal(await page.locator('#pairStats tbody tr').count(),6)
+   }else assert.deepEqual(posts,[])
    await layout()
    assert.doesNotMatch(await $('#compare').innerText(),/undefined|NaN|Infinity/)
    assert.deepEqual(errors,[])

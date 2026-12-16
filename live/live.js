@@ -18,6 +18,7 @@ function loadChart(){
   plot=echarts.init($('plot'))
   if(data?.market)chart(data.market)
   window.intra?.chartReady()
+  drawFrozen()
  }
  lib.onerror=()=>{
   chartLoading=false
@@ -26,7 +27,108 @@ function loadChart(){
  document.head.append(lib)
 }
 let allThemes=false
-let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice=''
+let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice='',deepNotice='',accepted=0
+let deepIssued, frozen, frozenChart, frozenRequest=0
+function updateControls(s){
+ const busy=posting||!s?.market||s.busy||s.refresh||s.manualUsed>=12
+ $('review').disabled=!!busy
+ const current=shanghaiClock.format(new Date())
+ const session=s?.canAnalyze&&((current>='09:30'&&current<'11:30')||(current>='13:00'&&current<'15:00'))
+ for(const id of ['intradayAI','deepRun'])$(id).disabled=!!busy||!session
+ $('intradayAI').title=session?'刷新并冻结当前行情与分时，共用手动研判额度':'连续竞价时段开放'
+ const active=[s?.busy,s?.refresh].some(t=>t?.includes('盘中全面'))
+ const usage='今日手动研判 '+(s?.manualUsed??0)+' / 12 次 · 全站共享'
+ $('deepStatus').textContent=(active?'正在采集或分析快照，完成后自动更新。':
+   deepNotice?deepNotice:s?.modelError?.startsWith('盘中全面')?s.modelError+' ':
+   session?'点击后采集同一时点的行情与分钟数据。':'连续竞价时段开放，可回看最近一次分析。')+' '+usage
+ $('deepReport').setAttribute('aria-busy',String(active))
+}
+const shanghaiClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+const emptyLine=text=>'<p class="fine deepEmpty">'+text+'</p>'
+function signalFact(ev){
+ if(!ev)return ''
+ return `<small class="deepEvidence">${safe(ev.时间)} · ${safe(ev.信号)} · 5 分钟变化 ${safe(ev.甲)} ${change(ev.五分钟变化[0],'') }、${safe(ev.乙)} ${change(ev.五分钟变化[1],'')} 个百分点${ev.跟随数!=null?' · '+ev.跟随数+'/'+ev.可比数+' 只同伴走强':Number.isFinite(ev.相关系数)?' · 相关 '+fmt(ev.相关系数,2):''}</small>`
+}
+function deepReport(r){
+ if(deepIssued===r?.issued)return
+ deepIssued=r?.issued
+ frozenRequest++
+ frozen=null
+ $('frozenPanel').hidden=true
+ if(!r){$('deepReport').replaceChildren();return}
+ const z=r.results
+ $('deepReport').innerHTML=`
+ <div class="deepSummary">
+  <div class="deepStamp"><span>行情快照 ${safe(r.quote)}</span><span>采集 ${safe(clock(r.sample))}</span><span>生成 ${safe(clock(r.generated))}</span><span>${safe(r.model)} · 截面覆盖 ${safe(r.coverage)} / ${safe(r.lineCount)} 条</span></div>
+  <h3>${safe(z.总览)}</h3><p>${safe(z.情绪阶段)}</p>
+  <div class="deepMetrics">${r.metrics.map(([k,v,unit])=>metric(safe(k),fmt(v)+safe(unit),'')).join('')}</div>
+ </div>
+ <h3 class="deepHeading">板块周期与轮动</h3><div class="deepGrid">${z.板块研判.map(v=>`<article class="deepCard"><div class="deepCardHead"><b>${safe(v.板块)}</b><span>${safe(v.类别)}</span></div><p>${safe(v.判断)}</p><small>${safe(v.依据)}</small><dl><dt>确认</dt><dd>${safe(v.确认条件||'—')}</dd><dt>转弱</dt><dd>${safe(v.转弱条件||'—')}</dd></dl></article>`).join('')||emptyLine('暂未提炼出证据充分的板块变化。')}</div>
+ <h3 class="deepHeading">值得回看的盘中节点</h3><div class="nodeTrail">${z.关键节点.map(v=>`<article><time>${safe(v.时间)}</time><div><b>${safe(v.节点)}</b> <small>${safe(v.板块)}</small><p>${safe(v.证据)}</p>${signalFact(v.筛选证据)}<small>${safe(v.解读)}</small></div></article>`).join('')||emptyLine('当前快照内未确认有足够证据的节点。')}</div>
+ <h3 class="deepHeading">多标的分时组合</h3><div class="deepGrid">${z.分时组合.map((v,i)=>`<article class="deepCard"><div class="deepCardHead"><b>${safe(v.名称)}</b><span>${v.代码列表.length} 条曲线</span></div>
+ <p>${v.曲线.map((name,j)=>`<span class="deepChip" style="--dot:${minuteColors[j]}">${safe(name)}</span>`).join('')}</p>
+ <p>${safe(v.对比目的)}</p><small>${safe(v.观察点)}</small>${signalFact(v.筛选证据)}<button type="button" data-frozen="${i}">查看快照叠图 →</button></article>`).join('')||emptyLine('当前快照未找到证据充分的多标的组合。')}</div>
+ <div class="deepGrid deepChecks"><article class="deepCard"><h3>接力与兑现风险</h3>${z.风险清单.map(v=>`<p><b>${safe(v.等级)} · ${safe(v.内容)}</b><br><small>${safe(v.证据)}</small></p>`).join('')||emptyLine('当前快照未提炼出需要单列的风险。')}</article>
+ <article class="deepCard"><h3>接下来验证什么</h3>${z.后续观察.length?'<ol>'+z.后续观察.map(v=>'<li>'+safe(v)+'</li>').join('')+'</ol>':emptyLine('当前快照证据不足。')}</article></div>
+ <p class="fine">固定板块和分时观察池为主要样本。规则信号以采集时可见数据生成，盘中尚未完成收盘复核。</p>`
+}
+function drawFrozen(){
+ if(!frozen||$('frozenPanel').hidden)return
+ if(!window.echarts){loadChart();return}
+ const {plot,group}=frozen
+ if(!frozenChart)frozenChart=echarts.init($('frozenPlot'))
+ const {times,series}=plot
+ const labels=times.slice()
+ if(times.length>121)labels.splice(121,0,'午休')
+ const ev=group.筛选证据
+ frozenChart.setOption({animation:false,color:minuteColors,grid:{left:50,right:18,top:34,bottom:28},
+   tooltip:{trigger:'axis',confine:true,renderMode:'richText',valueFormatter:v=>Number.isFinite(v)?v.toFixed(2)+'%':'—'},
+   xAxis:{type:'category',data:labels,axisLabel:{hideOverlap:true,showMaxLabel:true,color:'#526d74',
+    interval:Math.max(0,Math.ceil(labels.length/($('frozenPlot').clientWidth<520?4:9))-1)}},
+   yAxis:{type:'value',scale:true,axisLabel:{formatter:'{value}%',color:'#526d74'},splitLine:{lineStyle:{color:'#e6eeeb'}}},
+   series:group.代码列表.map((code,i)=>{
+    const line=series[code],points=line.values.slice()
+    if(times.length>121)points.splice(121,0,null)
+    return {name:group.曲线[i],type:'line',data:points,showSymbol:times.length<3,connectNulls:false,
+     lineStyle:{width:i===0?2.7:1.85,type:line.kind==='stock'?'solid':'dashed'},
+     markLine:!i&&ev&&labels.includes(ev.时间)?{symbol:'none',silent:true,data:[{xAxis:ev.时间,
+      label:{formatter:ev.时间,rotate:0,position:'insideEndTop'},lineStyle:{color:'#a66724'}}]}:undefined}
+   })},true)
+}
+$('deepReport').onclick=async e=>{
+ const b=e.target.closest('[data-frozen]')
+ const r=data?.intradayAnalysis
+ if(!b||!r)return
+ const group=r.results.分时组合[+b.dataset.frozen]
+ if(!group)return
+ const req=++frozenRequest
+ frozen=null
+ frozenChart?.clear()
+ $('frozenPanel').hidden=false
+ $('frozenTitle').textContent=group.名称
+ $('frozenStamp').textContent=r.quote+' 北京时间 · 较昨收涨跌幅'
+ $('frozenStatus').textContent='正在读取固定快照…'
+ $('followLive').disabled=true
+ $('frozenLegend').replaceChildren()
+ $('frozenPanel').scrollIntoView({block:'start'})
+ try{
+  const resp=await fetch('api/analysis-plot',{cache:'no-store',signal:AbortSignal.timeout(12000)})
+  if(!resp.ok)throw Error()
+  const plot=await resp.json()
+  if(req!==frozenRequest)return
+  if(plot.issued!==r.issued||plot.day+' '+plot.time!==r.quote||!plot.times?.length||!group.代码列表.every(k=>plot.series?.[k]))throw Error()
+  frozen={plot,group}
+  $('frozenLegend').innerHTML=group.曲线.map((v,i)=>`<span class="deepChip" style="--dot:${minuteColors[i]}">${safe(v)}</span>`).join('')
+  $('frozenStatus').textContent='图中的最后一个时点与 AI 研判快照一致。'
+  $('followLive').disabled=plot.day!==data?.market?.day
+  drawFrozen()
+  frozenChart?.resize()
+ }catch{
+  if(req===frozenRequest)$('frozenStatus').textContent='这份快照暂时无法读取，可同步看板后重试。'
+ }
+}
+$('followLive').onclick=()=>{if(frozen)window.intra?.liveGroup(frozen.group.代码列表)}
+new ResizeObserver(()=>frozenChart?.resize()).observe($('frozenPlot'))
 function overview(x,latest){
  const m=x.market,w=x.wide,g=x.groups,y=g['昨日涨停'],f=g['今日炸板'].n,u=g['今日涨停'].n
  $('session').textContent=x.stage+'　'+x.day+' '+x.time+' 北京时间'
@@ -258,12 +360,14 @@ function news(c){
 }
 function render(s){
  const x=s.market
- $('review').disabled=!!(posting||s.busy||s.refresh)
+ updateControls(s)
+ deepReport(s.intradayAnalysis)
+ if(s.busy||s.refresh)accepted=0
  $('progress').textContent=[s.busy?'模型研判中 · '+s.busy:s.refresh,notice].filter(Boolean).join('　')
  $('errors').textContent=[s.error,s.modelError].filter(Boolean).join('　')
  if(!x){data=s;$('stamp').textContent='等待有效行情';return}
  window.intra?.sync(s)
- if(s.received===data?.received&&s.history[0]?.generated===data?.history[0]?.generated&&x.sample===data?.market?.sample&&s.busy===data?.busy)return
+ if(s.received===data?.received&&s.history[0]?.generated===data?.history[0]?.generated&&x.sample===data?.market?.sample&&s.busy===data?.busy&&s.intradayAnalysis?.issued===data?.intradayAnalysis?.issued)return
  const prev=data
  data=s
  const fresh=x.sample!==prev?.market?.sample||x.stage!==prev?.market?.stage
@@ -306,21 +410,33 @@ async function sync(manual=false){
  }finally{
    loading=false
    $('read').disabled=false
-   $('review').disabled=!!(posting||data?.busy||data?.refresh)
-   if(!document.hidden)timer=setTimeout(sync,data?.busy||data?.refresh?2500:20000)
+   updateControls(data)
+   if(!document.hidden)timer=setTimeout(sync,data?.busy||data?.refresh||Date.now()<accepted?2500:20000)
  }
 }
-$('read').onclick=()=>{notice='';sync(true)}
-$('review').onclick=async()=>{
+$('read').onclick=()=>{notice='';deepNotice='';sync(true)}
+async function submitReview(intraday){
  posting=true
- $('review').disabled=true
+ updateControls(data)
+ notice=''
+ deepNotice=''
  $('progress').textContent='正在提交…'
  try{
-   const r=await fetch('api/analyze',{method:'POST',headers:{'X-Lao-Action':'review'},signal:AbortSignal.timeout(12000)})
-   notice=r.ok?'':(await r.json()).message||'未能提交'
+   const r=await fetch(intraday?'api/analyze/intraday':'api/analyze',{method:'POST',
+    headers:{'X-Lao-Action':intraday?'intraday':'review'},signal:AbortSignal.timeout(12000)})
+   if(r.ok){
+    accepted=Date.now()+30000
+    if(intraday)$('deep').scrollIntoView({block:'start'})
+   }else notice=(await r.json()).message||'未能提交'
  }catch{notice='未确认提交结果，请先同步看板。'}
- finally{posting=false;await sync()}
+ finally{
+  posting=false
+  if(intraday)deepNotice=notice
+  await sync()
+ }
 }
+$('review').onclick=()=>submitReview(false)
+$('intradayAI').onclick=$('deepRun').onclick=()=>submitReview(true)
 let lastWidth=0
 new ResizeObserver(([entry])=>{
  const w=entry.contentRect.width

@@ -65,6 +65,8 @@ sudo journalctl -u lao-a.service -n 20 --no-pager
 
 板内反超要求候选此前至少落后 0.2 个百分点，五分钟后领先至少 0.6 个百分点且差值反转至少 1.4 个百分点，并连续三个采样点领先。再看其余有效成员中是否至少一半同步走强。盘中展示近 12 分钟的新信号，也可切换到日内回看。按组合冷却去重，标为有跟随或待跟随。15:00 后再检查信号之后十个完整分钟的持续性和收盘留存，有跟随的卡位才进入盘后精选，最多八组。15:05 的既有 AI 研判可读取精选事实作为复核材料，不接收原始全市场分钟序列。分钟行情、阈值和精选都是描述性观察工具，需要按实盘样本校验，不能证明资金意图或承诺交易效果。
 
+交易日连续竞价期间可点击“盘中全面 AI 分析”。服务刷新一次并固定同一日期、同一行情分钟的行情和扫描结果。两种手动研判共享每分钟一次、每天十二次的额度。网页同步与自动轮询只读取数据。模型收到公开市场摘要、覆盖范围、板块与个股特征、去重后的规则证据，不接收完整分钟曲线。结果单独保存，上一次成功快照在新任务进行或失败期间仍可查看。可选组对比原快照的 2 至 8 条分时曲线，同一行情日也可切换到实时跟踪。实时叠图最多八条曲线，以第一条为参照逐一显示相关、同向占比、价差及交叉。
+
 ## 安装实时服务
 
 需 systemd 支持 LoadCredential，Python 可导入 requests，ubuntu 账户可读代码。将密钥通过私密渠道单独写入 root 所有、权限 0600 的 /etc/lao-a/model.key。初次运行需完整研究目录，含 radar.json、prior.json、wide-tail.csv.gz、long.csv、universe.json 和 cache 中个股数据。基线应对应首个采样交易日的上一个交易日。用下面命令导入，替换研究目录和基线日期。
@@ -82,7 +84,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-使用已有 HTTPS 虚拟主机，免登录配置仅作用于 /lao-a/ 路径。新增 9001 入口时，替换 deploy/port.conf.in 的监听地址与证书路径占位符，安装到 /etc/nginx/conf.d/lao-a-port.conf，检查配置后再平滑重载。按访问来源配置云端 TCP 9001 入站。后端仅监听 /run/lao-a-live/app.sock。GET /lao-a/api/state 可直接读取状态，GET /lao-a/api/intraday 提供同日分钟序列与扫描结果。网页发起 POST /lao-a/api/analyze 时须同源并带有 `X-Lao-Action: review` 请求头。保留历史研究页和龙虎榜页。
+使用已有 HTTPS 虚拟主机，免登录配置仅作用于 /lao-a/ 路径。新增 9001 入口时，替换 deploy/port.conf.in 的监听地址与证书路径占位符，安装到 /etc/nginx/conf.d/lao-a-port.conf，检查配置后再平滑重载。按访问来源配置云端 TCP 9001 入站。后端仅监听 /run/lao-a-live/app.sock。GET /lao-a/api/state 提供状态，GET /lao-a/api/intraday 提供同日分钟序列与扫描结果，GET /lao-a/api/analysis-plot 提供最近一次成功盘中分析的组合快照。手动 POST /lao-a/api/analyze 和 /lao-a/api/analyze/intraday 须同源，分别带有 `X-Lao-Action: review` 和 `X-Lao-Action: intraday` 请求头。保留历史研究页和龙虎榜页。
 
 日常升级从 main 快进拉取，重新安装静态文件、配置和服务单元，重启 lao-a-live，验证 Nginx 配置后加载。无需重复导入基线。收盘基线自动滚动，缺失前一完整交易日时暂停，需恢复相应归档或重新导出基线，避免跨缺口计算。通过 `python3 -B -m unittest discover -s tests` 运行单元测试。
 
