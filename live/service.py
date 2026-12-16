@@ -378,7 +378,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=="/analysis-plot":
             return self.reply(200,INTRADAY_PLOT)
         if self.path!="/state":return self.reply(404,b"{}")
-        if self.headers.get("If-None-Match")==STATE_TAG:
+        validators=[v.strip() for v in self.headers.get("If-None-Match","").split(",")]
+        if "*" in validators or any(v.removeprefix("W/")==STATE_TAG for v in validators):
             self.send_response(304)
             self.send_header("ETag",STATE_TAG)
             self.send_header("Cache-Control","private, no-store")

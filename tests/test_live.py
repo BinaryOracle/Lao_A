@@ -152,7 +152,7 @@ class TestLive(unittest.TestCase):
             body=json.loads(svc.CACHED)
             self.assertTrue(body["canAnalyze"])
             self.assertEqual(body["analysisMode"],"最近可用")
-            req=Mock(path="/state",headers={"If-None-Match":svc.STATE_TAG})
+            req=Mock(path="/state",headers={"If-None-Match":"W/"+svc.STATE_TAG})
             handler=object.__new__(svc.Handler)
             handler.path=req.path;handler.headers=req.headers
             handler.send_response=Mock();handler.send_header=Mock();handler.end_headers=Mock()
