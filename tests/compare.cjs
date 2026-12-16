@@ -22,10 +22,10 @@ const root=path.resolve(__dirname,'..')
    const stocks=local&&Object.keys(report.series).filter(k=>report.series[k].kind==='stock'&&
       Number.isFinite(report.series[k].values.at(-1))&&!['000158','002685'].includes(k)).slice(0,6)
    const snapshotCodes=local&&stocks.slice(0,4)
-   if(local)await page.clock.setFixedTime(new Date('2026-12-16T13:58:05+08:00'))
+   if(local)await page.clock.setFixedTime(new Date('2026-12-16T15:26:05+08:00'))
    if(local)await page.route('https://test.invalid/**',async r=>{
     const f=new URL(r.request().url()).pathname.split('/').at(-1)
-    if(f==='state')return r.fulfill({json:{...fixture,canAnalyze:true,manualUsed:analysis?1:0,intradayAnalysis:analysis}})
+    if(f==='state')return r.fulfill({json:{...fixture,canAnalyze:true,analysisMode:'最近可用',manualUsed:analysis?1:0,intradayAnalysis:analysis}})
     if(f==='intraday')return r.fulfill({json:report})
     if(f==='analysis-plot'){
       plotReads++
@@ -106,7 +106,7 @@ const root=path.resolve(__dirname,'..')
     await page.route('**/api/analyze/intraday',async r=>{
      assert.equal(r.request().headers()['x-lao-action'],'intraday')
      const quote=report.day+' '+report.time
-     analysis={issued:quote+' 封存编号',quote,sample:quote,generated:quote,model:'gpt-6.3-astra',
+    analysis={issued:quote+' 封存编号',quote,sample:quote,generated:quote,model:'gpt-6.3-astra',
       coverage:report.coverage,lineCount:report.lineCount,metrics:[['情绪分',51,'分']],
       results:{总览:'分时分歧扩散，接力等待确认',情绪阶段:'跌停反馈收敛',
         板块研判:[{板块:'测试板块',类别:'主线',判断:'分歧',依据:'中军强度减弱',确认条件:'中军回暖',转弱条件:'核心补跌'}],
@@ -116,6 +116,7 @@ const root=path.resolve(__dirname,'..')
     })
     assert.deepEqual(posts,[])
     await click('#intradayAI')
+    assert.equal(await $('#intradayAI').innerText(),'分析最近盘面')
     await $('[data-frozen="0"]').waitFor()
     assert.deepEqual(posts,['/lao-a/api/analyze/intraday'])
     assert.equal(plotReads,0)

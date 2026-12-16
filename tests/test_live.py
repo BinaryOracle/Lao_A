@@ -112,21 +112,72 @@ class TestLive(unittest.TestCase):
         h.headers["Sec-Fetch-Site"]="same-origin"
         t=at("13:20")
         c=dict(day="2026-12-15",calls={"manual":12})
-        with patch.object(svc,"now",return_value=t),patch.object(svc,"LATEST",dict(day=c["day"],auction=False)), \
+        report=dict(day=c["day"],time="13:20",closed=False,times=["13:20"],series={"600001":{}})
+        book=Mock(data={"day":c["day"],"time":"13:20","times":["13:20"],"series":{"600001":{}}},
+                  snapshot=("hash",json.dumps(report).encode(),None))
+        with tempfile.TemporaryDirectory() as tmp,patch.object(svc,"STATE",Path(tmp)), \
+                patch.object(svc,"now",return_value=t),patch.object(svc,"LATEST",dict(day=c["day"],time="13:20",auction=False)), \
                 patch.object(svc,"CONTROL",c),patch.object(svc,"MANUAL",0),patch.object(svc,"REFRESH",""), \
-                patch.object(svc,"state"),patch.object(svc.threading,"Thread") as worker:
+                patch.object(svc,"BUSY",""),patch.object(svc,"MINUTES",book),patch.object(svc,"SCAN") as scan, \
+                patch.object(svc.MODEL,"submit") as model,patch.object(svc,"state"), \
+                patch.object(svc.threading,"Thread") as worker:
+            scan.locked.return_value=False
             svc.Handler.do_POST(h)
             self.assertEqual(h.reply.call_args.args[0],429)
             worker.assert_not_called()
             c["calls"]["manual"]=0
             svc.Handler.do_POST(h)
             self.assertEqual(h.reply.call_args.args[0],202)
-            self.assertEqual(worker.call_args.kwargs["args"],(t,False,False,True))
+            worker.assert_not_called()
+            self.assertEqual(model.call_args.args[0],svc.analyze_intraday_snapshot)
+            self.assertEqual(model.call_args.args[3],"盘中全面 AI 分析")
+            self.assertEqual(svc.BUSY,"盘中全面 AI 分析")
+            svc.BUSY=""
             svc.REFRESH=""
             h.path="/analyze"
             h.headers["X-Lao-Action"]="review"
             svc.Handler.do_POST(h)
             self.assertEqual(h.reply.call_args.args[0],429)
+
+    def test_state_supports_conditional_reads_and_closed_snapshots(self):
+        d,theme=fixture(close=True)
+        report=screen(d,[theme])
+        book=Mock(data={"day":d["day"],"time":"15:00","times":report["times"],"series":report["series"]},
+                  snapshot=("hash",b"{}"))
+        with patch.object(svc,"LATEST",dict(day=d["day"],time="15:00",auction=False)), \
+                patch.object(svc,"MINUTES",book),patch.object(svc,"now",return_value=at("15:26")), \
+                patch.object(svc,"CONTROL",{}),patch.object(svc,"HISTORY",[]), \
+                patch.object(svc,"INTRADAY_ANALYSIS",None):
+            svc.state()
+            body=json.loads(svc.CACHED)
+            self.assertTrue(body["canAnalyze"])
+            self.assertEqual(body["analysisMode"],"最近可用")
+            req=Mock(path="/state",headers={"If-None-Match":svc.STATE_TAG})
+            handler=object.__new__(svc.Handler)
+            handler.path=req.path;handler.headers=req.headers
+            handler.send_response=Mock();handler.send_header=Mock();handler.end_headers=Mock()
+            handler.do_GET()
+            handler.send_response.assert_called_once_with(304)
+            handler.end_headers.assert_called_once()
+
+    def test_intraday_post_accepts_a_completed_close_snapshot(self):
+        t=at("15:26")
+        report=dict(day="2026-12-15",time="15:00",closed=True,times=["15:00"],series={"600001":{}})
+        book=Mock(data={"day":"2026-12-15","time":"15:00","times":["15:00"],"series":{"600001":{}}},
+                  snapshot=("hash",json.dumps(report).encode(),None))
+        with tempfile.TemporaryDirectory() as tmp,patch.object(svc,"STATE",Path(tmp)), \
+                patch.object(svc,"now",return_value=t), \
+                patch.object(svc,"LATEST",dict(day="2026-12-15",time="15:00",auction=False)), \
+                patch.object(svc,"MINUTES",book),patch.object(svc,"CONTROL",dict(day="2026-12-16",calls={"manual":0})), \
+                patch.object(svc,"MANUAL",0),patch.object(svc,"BUSY",""),patch.object(svc,"REFRESH",""), \
+                patch.object(svc,"SCAN") as scan,patch.object(svc.MODEL,"submit") as model,patch.object(svc,"state"):
+            scan.locked.return_value=False
+            h=Mock(path="/analyze/intraday",headers={"X-Lao-Action":"intraday","Sec-Fetch-Site":"same-origin"})
+            svc.Handler.do_POST(h)
+            self.assertEqual(h.reply.call_args.args[0],202)
+            self.assertEqual(svc.BUSY,"最近盘面 AI 分析")
+            self.assertEqual(model.call_args.args[0],svc.analyze_intraday_snapshot)
+            self.assertEqual(model.call_args.args[3],"最近盘面 AI 分析")
 
     def test_intraday_rejects_mixed_times_and_filters_relay_references(self):
         d,theme=fixture()

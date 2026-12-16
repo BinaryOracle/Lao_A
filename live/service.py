@@ -1,6 +1,7 @@
 """A single service owns scheduling, the quote cache and the model job queue."""
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import gzip
@@ -8,6 +9,7 @@ import threading
 import time
 import os
 import json
+import hashlib
 import logging
 import socket
 
@@ -35,6 +37,7 @@ CAL={}
 LAST=""
 MANUAL=0.
 CACHED=b'{}'
+STATE_TAG='"empty"'
 MINUTES=None
 INTRADAY_ANALYSIS=None
 INTRADAY_PLOT=b"{}"
@@ -94,15 +97,21 @@ def due(t):
 
 
 def state():
-    global CACHED
+    global CACHED,STATE_TAG
     stamp=now()
     current=CONTROL if CONTROL.get("day")==str(stamp.date()) else {}
+    minute_data=MINUTES.data if MINUTES else {}
+    ready=bool(LATEST and minute_data.get("day")==LATEST.get("day") and
+               minute_data.get("time")==LATEST.get("time") and
+               LATEST.get("time") in minute_data.get("times",[]) and
+               minute_data.get("series"))
     CACHED=dump(dict(market=LATEST,intraday=MINUTES.snapshot[0] if MINUTES else "",history=HISTORY[-100:][::-1],
                      intradayAnalysis=INTRADAY_ANALYSIS,busy=BUSY,refresh=REFRESH,
                      error=ERROR,modelError=FAIL,schedule=SLOTS,
                      manualUsed=current.get("calls",{}).get("manual",0),
-                     canAnalyze=bool(LATEST and LATEST["day"]==str(stamp.date()) and not LATEST["auction"] and continuous(stamp)),
+                     canAnalyze=ready,analysisMode="盘中最新" if ready and continuous(stamp) else "最近可用",
                      used=sum(CONTROL.get("calls",{}).values()),received=stamp.isoformat(timespec="seconds")))
+    STATE_TAG='"'+hashlib.sha256(CACHED).hexdigest()[:32]+'"'
 
 
 def continuous(t):
@@ -335,10 +344,16 @@ def scheduler():
 
 
 class Server(HTTPServer):
+    daemon_threads=True
+    request_queue_size=64
     address_family=socket.AF_UNIX
     def server_bind(self):
         self.socket.bind(self.server_address)
         os.chmod(self.server_address,0o660)
+
+
+class ThreadedServer(ThreadingMixIn,Server):
+    pass
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -352,6 +367,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Cache-Control","private, no-store")
         self.send_header("Content-Length",str(len(body)))
+        if self.path=="/state":
+            self.send_header("ETag",STATE_TAG)
         self.end_headers()
         self.wfile.write(body)
 
@@ -361,10 +378,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=="/analysis-plot":
             return self.reply(200,INTRADAY_PLOT)
         if self.path!="/state":return self.reply(404,b"{}")
+        if self.headers.get("If-None-Match")==STATE_TAG:
+            self.send_response(304)
+            self.send_header("ETag",STATE_TAG)
+            self.send_header("Cache-Control","private, no-store")
+            self.end_headers()
+            return
         self.reply(200,CACHED)
 
     def do_POST(self):
-        global MANUAL,REFRESH
+        global MANUAL,REFRESH,BUSY,FAIL
         action={"/analyze":"review","/analyze/intraday":"intraday"}.get(self.path)
         if not action or self.headers.get("X-Lao-Action")!=action or self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin":
             return self.reply(403,b"{}")
@@ -372,17 +395,33 @@ class Handler(BaseHTTPRequestHandler):
             if BUSY or REFRESH or SCAN.locked():return self.reply(409,dump({"message":"正在更新，请稍后再试"}))
             t=now()
             if action=="intraday":
-                if not continuous(t):
-                    return self.reply(409,dump({"message":"盘中全面分析仅在连续竞价时段开放"}))
-                if not LATEST or LATEST.get("day")!=str(t.date()) or LATEST.get("auction"):
-                    return self.reply(409,dump({"message":"当日连续竞价行情尚未就绪"}))
+                minute_data=MINUTES.data if MINUTES else {}
+                ready=bool(LATEST and not LATEST.get("auction") and
+                           minute_data.get("day")==LATEST.get("day") and
+                           minute_data.get("time")==LATEST.get("time") and
+                           LATEST.get("time") in minute_data.get("times",[]) and
+                           minute_data.get("series"))
+                if not ready:
+                    return self.reply(409,dump({"message":"尚无同一时点的完整行情与分时快照，请稍后同步"}))
             if time.time()-MANUAL<60:return self.reply(429,dump({"message":"请间隔一分钟再请求"}))
             if controls(str(t.date()))["calls"]["manual"]>=12:
                 return self.reply(429,dump({"message":"今日手动研判已达 12 次"}))
             MANUAL=time.time()
-            REFRESH="正在刷新快照并请求"+("盘中全面分析" if action=="intraday" else "研判")
-            state()
-            threading.Thread(target=run,args=(t,action=="review",False,action=="intraday"),daemon=True).start()
+            if action=="intraday":
+                report=json.loads(MINUTES.snapshot[1])
+                frozen_market=json.loads(dump(LATEST))
+                frozen_report=json.loads(dump(report))
+                label="盘中全面 AI 分析" if continuous(t) else "最近盘面 AI 分析"
+                if not reserve("manual","",str(t.date()),t.timestamp()):
+                    return self.reply(429,dump({"message":"今日手动研判已达 12 次"}))
+                BUSY=label
+                FAIL=""
+                state()
+                MODEL.submit(analyze_intraday_snapshot,frozen_market,frozen_report,label)
+            else:
+                REFRESH="正在刷新快照并请求研判"
+                state()
+                threading.Thread(target=run,args=(t,True,False,False),daemon=True).start()
         self.reply(202,dump({"message":"已提交盘中全面分析" if action=="intraday" else "已提交深度研判"}))
 
 
@@ -403,7 +442,7 @@ def main():
     state()
     sock=Path(os.getenv("LIVE_SOCKET","/run/lao-a-live/app.sock"))
     if sock.is_socket():sock.unlink()
-    server=Server(str(sock),Handler)
+    server=ThreadedServer(str(sock),Handler)
     threading.Thread(target=scheduler,daemon=True).start()
     server.serve_forever()
 

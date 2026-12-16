@@ -27,23 +27,26 @@ function loadChart(){
  document.head.append(lib)
 }
 let allThemes=false
-let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice='',deepNotice='',accepted=0
+let data,range='days',mode='events',filter='全部',loading=false,posting=false,timer,notice='',deepNotice='',accepted=0,stateTag=''
 let deepIssued, frozen, frozenChart, frozenRequest=0
 function updateControls(s){
  const busy=posting||!s?.market||s.busy||s.refresh||s.manualUsed>=12
  $('review').disabled=!!busy
- const current=shanghaiClock.format(new Date())
- const session=s?.canAnalyze&&((current>='09:30'&&current<'11:30')||(current>='13:00'&&current<'15:00'))
- for(const id of ['intradayAI','deepRun'])$(id).disabled=!!busy||!session
- $('intradayAI').title=session?'刷新并冻结当前行情与分时，共用手动研判额度':'连续竞价时段开放'
+ const available=!!s?.canAnalyze
+ const live=s?.analysisMode==='盘中最新'
+ const quota=s?.manualUsed>=12
+ for(const id of ['intradayAI','deepRun'])$(id).disabled=!!busy||!available
+ $('intradayAI').textContent=live?'盘中全面 AI 分析':'分析最近盘面'
+ $('deepRun').textContent=live?'分析当前盘面':'分析最近快照'
+ $('intradayAI').title=available?(live?'分析最新同步的盘中行情与分时':'分析最近一份完整行情与分时快照'):'等待同一时点的行情与分钟快照'
  const active=[s?.busy,s?.refresh].some(t=>t?.includes('盘中全面'))
  const usage='今日手动研判 '+(s?.manualUsed??0)+' / 12 次 · 全站共享'
  $('deepStatus').textContent=(active?'正在采集或分析快照，完成后自动更新。':
+   quota?'今日手动研判额度已用完。':
    deepNotice?deepNotice:s?.modelError?.startsWith('盘中全面')?s.modelError+' ':
-   session?'点击后采集同一时点的行情与分钟数据。':'连续竞价时段开放，可回看最近一次分析。')+' '+usage
+   available?(live?'使用最新同步快照，点击后立即分析。':'盘后使用最近一份完整快照，可点击分析。'):'等待完整行情与分时快照。')+' '+usage
  $('deepReport').setAttribute('aria-busy',String(active))
 }
-const shanghaiClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const emptyLine=text=>'<p class="fine deepEmpty">'+text+'</p>'
 function signalFact(ev){
  if(!ev)return ''
@@ -401,8 +404,10 @@ async function sync(manual=false){
  try{
    const initial=window.firstState
    window.firstState=null
-   const r=(initial&&await initial)||await fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)})
+   const r=(initial&&await initial)||await fetch('api/state',{cache:'no-store',headers:stateTag?{'If-None-Match':stateTag}:{},signal:AbortSignal.timeout(12000)})
+   if(r.status===304)return
    if(!r.ok)throw Error(String(r.status))
+   stateTag=r.headers.get('ETag')||stateTag
    render(await r.json())
  }catch(e){
    $('errors').textContent='同步失败，显示上一次成功读取的数据。请检查网络连接后重试。'
