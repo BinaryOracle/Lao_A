@@ -97,6 +97,11 @@ def screen(data, themes):
     pairs = []
     leaders = {}
     groups = {}
+    focus_rows = data.get("focus", [])
+    focus_rank = {v.get("code"):v.get("rank", i+1) for i,v in enumerate(focus_rows)
+                  if isinstance(v, dict) and v.get("code")}
+    theme_rank = {v.get("title"):i+1 for i,v in enumerate(
+                  sorted(themes, key=lambda x:x.get("heat") or 0, reverse=True))}
     indices = [c for c in INDICES if c in lines]
     for t in themes:
         title, leader = t["title"], t["leader"]["code"]
@@ -165,8 +170,13 @@ def screen(data, themes):
             tested += 1
             if closed and ((switch and not backing) or not sustained(la,lb,i,switch)):
                 continue
+            ranks=[focus_rank[c] for c in (a,b) if c in focus_rank]
+            hot_rank=min(ranks) if ranks else None
+            priority=(100-min(hot_rank,100) if hot_rank is not None else 0)
+            if not ranks and group=="板块与指数":
+                priority=max(priority, max(0, 20-theme_rank.get(theme,99)))
             row = dict(a=a,b=b,i=i,group=group,theme=theme,label=label,da=round(da,2),db=round(db,2),
-                       corr=r,score=round(strength,2))
+                       corr=r,score=round(strength,2),focusRank=hot_rank,priority=priority)
             if switch:
                 row.update(followers=followers,peers=len(peers))
             hits.append(row)
@@ -176,6 +186,7 @@ def screen(data, themes):
     live = pick(recent, False)
     daily = pick(hits, True)
     return dict(day=data["day"], time=times[-1], times=times, series=lines, closed=closed,
+                focus=focus_rows,
                 events=daily if closed else live, highlights=[] if closed else daily,
                 tested=tested, retained=len(hits), pairs=len(pairs),
                 coverage=sum(v["values"][-1] is not None for v in lines.values()),
@@ -183,7 +194,8 @@ def screen(data, themes):
 
 
 def pick(hits, strongest):
-    hits.sort(key=lambda h: (h["score"] if strongest else h["i"]//5,h["score"],h["i"]),reverse=True)
+    hits.sort(key=lambda h: (h.get("priority",0), h["score"] if strongest else h["i"]//5,
+                             h["score"],h["i"]),reverse=True)
     counts, seen, buckets, selected = Counter(), set(), Counter(), []
     for h in hits:
         k = h["group"]

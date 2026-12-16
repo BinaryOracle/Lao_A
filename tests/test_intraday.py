@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"live"))
 from feeds import INDICES
 from intraday import SLOT, TIMES, MinuteBook, change, focus_stocks, parse_minutes
-from resonance import brief, corr, features, overtook, screen, sustained
+from resonance import brief, corr, features, overtook, pick, screen, sustained
 
 
 def fixture(close=False):
@@ -59,6 +59,11 @@ class TestResonance(unittest.TestCase):
         self.assertIn("600002",codes)
         self.assertIn("600007",codes)
         self.assertIn("退潮老核心",next(x["reasons"] for x in focus if x["code"]=="600006"))
+
+    def test_focal_stock_resonance_is_ranked_ahead_of_broad_noise(self):
+        items=[dict(group="板内卡位",label="反超有跟随",a="600001",b="600003",i=140,score=9,priority=0),
+               dict(group="板内卡位",label="反超有跟随",a="600002",b="600003",i=136,score=3,priority=90)]
+        self.assertEqual(pick(items,False)[0]["a"],"600002")
 
     def test_percent_change_and_rolling_correlation(self):
         self.assertEqual(change(110,100),10)

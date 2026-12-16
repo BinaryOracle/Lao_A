@@ -169,7 +169,8 @@ window.intra = (() => {
    $('scanRows').innerHTML=items.map(e=>`<button class="signal ${highlight&&e.a===highlight.a&&e.b===highlight.b&&e.i===highlight.i?'chosen':''}" data-hit="${e.id}">
    <span><time>${report.times[e.i]}</time><strong class="${e.label==='此消彼长'?'split':e.label.includes('反超')?'crossed':''}">${safe(e.label)}</strong><small>${safe(e.group)}</small></span>
    <span><span>${safe(name(e.a))} ${change(e.da,'')}</span><span>${safe(name(e.b))} ${change(e.db,'')}</span></span></button>`).join('')||'<p class="fine">暂未发现符合该条件的组合。</p>'
-   $('scanInfo').textContent=`扫描 ${report.pairs} 组 · ${report.closed?'全天初筛 '+report.tested+' 次，复核后精选 '+report.events.length+' 组':scanMode==='day'?'当天较强信号，尚未收盘复核':'同组去重，近期优先'} · 数字为 5 分钟变化（百分点）。点击定位。`
+   const focus=(report.focus||[]).slice(0,8).map(v=>v.name).filter(Boolean)
+   $('scanInfo').textContent=`优先人气股 ${focus.join('、')||'等待焦点股池'} · 扫描 ${report.pairs} 组 · ${report.closed?'全天初筛 '+report.tested+' 次，复核后精选 '+report.events.length+' 组':scanMode==='day'?'当天较强信号，尚未收盘复核':'同组去重，近期优先'} · 数字为 5 分钟变化（百分点）。点击定位。`
  }
  $('scanMode').onclick=e=>{
    if(!e.target.dataset.scan)return

@@ -220,7 +220,8 @@ class MinuteBook:
                 self.retry.clear()
             lines = self.data["series"]
             self.data.update(time=clock, times=TIMES[:end+1])
-            self.data["themes"] = [{k:t[k] for k in ("title","leader","members","caps")} for t in market["themes"]]
+            self.data["themes"] = [{k:t[k] for k in ("title","leader","members","caps","heat","category") if k in t}
+                                   for t in market["themes"]]
             self.data["focus"] = focus_stocks(market)
             for code in dict.fromkeys([*tracked(market), *lines]):
                 q = quotes.get(code)

@@ -181,10 +181,11 @@ def intraday_snapshot(m, report):
                   信号=event.get("label"),甲=la.get("name",a),甲代码=a,
                   乙=lb.get("name",b),乙代码=b,
                   五分钟变化=[event.get("da"),event.get("db")],相关系数=event.get("corr"),
-                  当前涨幅=[line_value(a),line_value(b)],强度=event.get("score"))
+                  当前涨幅=[line_value(a),line_value(b)],强度=event.get("score"),
+                  人气排序=event.get("focusRank"),筛选优先级=event.get("priority",0))
         if "followers" in event:item.update(跟随数=event["followers"],可比数=event["peers"])
         source_events.append(item)
-    source_events.sort(key=lambda e:e["时间"],reverse=True)
+    source_events.sort(key=lambda e:(e.get("筛选优先级",0),e["时间"]),reverse=True)
     event_keys=set()
     unique=[]
     for event in source_events:
