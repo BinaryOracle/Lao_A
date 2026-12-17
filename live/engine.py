@@ -44,6 +44,10 @@ def breadth(q,seed,eligible):
     n=len(names)
     ratio=lambda x,y:100*x/y if y else None
     intra=lambda c:round(100*(q[c][2]/q[c][6]-1),4)
+    strong_returns=[q[c][3] for c in strong]
+    weak_returns=[q[c][3] for c in weak]
+    weak_intraday=[intra(c) for c in weak]
+    intraday_returns=[intra(c) for c in names]
     m=dict(n=n,up=sum(r>0 for r in rs),dn=sum(r<0 for r in rs),mid=median(rs),
            w=sum(r>=5 for r in rs),l=sum(r<=-5 for r in rs),strong=len(strong),weak=len(weak),
            trend=ratio(sum(x>0 for x in trends if x is not None),sum(x is not None for x in trends)),
@@ -51,8 +55,16 @@ def breadth(q,seed,eligible):
            repeat=ratio(sum(q[c][3]>0 for c in strong),len(strong)),
            fail=ratio(sum(q[c][3]<=-5 for c in strong),len(strong)),
            bleed=ratio(sum(q[c][3]<0 for c in weak),len(weak)),
+           more=sum(r>0 for r in strong_returns),double=sum(r>=5 for r in strong_returns),
+           reverse=sum(r<=-5 for r in strong_returns),followW=sum(intra(c)>0 for c in strong),
+           followL=sum(intra(c)<0 for c in strong),weakR=avg(weak_returns),
+           weakOpen=avg(weak_intraday),sink=sum(r<0 for r in weak_returns),
+           sink5=sum(r<=-5 for r in weak_returns),bounce=sum(r>0 for r in weak_returns),
+           medOpen=median(intraday_returns),redOpen=sum(v>0 for v in intraday_returns),
+           all5=sum(x is not None for x in trends),
            give=sum(q[c][2]/q[c][7]<=.95+1e-9 for c in names),
-           openLoss=sum(intra(c)<=-5 for c in names))
+           intraLoss=sum(v<=-5 for v in intraday_returns),
+           openLoss=sum(v<=-5 for v in intraday_returns))
     for k,v in zip(("share","profit","fall","hurt","giveRate"),("up","w","dn","l","give")):
         m[k]=100*m[v]/n
     return tidy(m)

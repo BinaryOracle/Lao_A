@@ -36,10 +36,14 @@ python3 -B -m unittest discover -s tests
 sudo install -d -o ubuntu -g ubuntu -m 0700 /var/lib/lao-a
 sudo install -d -o ubuntu -g ubuntu -m 0755 /var/www/lao-a
 sudo install -m 0644 deploy/lao-a.service deploy/lao-a.timer /etc/systemd/system/
+sudo install -m 0644 deploy/lao-a-research.service deploy/lao-a-research.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl start lao-a.service
 sudo systemctl enable --now lao-a.timer
+sudo systemctl start lao-a-research.service
+sudo systemctl enable --now lao-a-research.timer
 systemctl list-timers lao-a.timer
+systemctl list-timers lao-a-research.timer
 sudo journalctl -u lao-a.service -n 20 --no-pager
 ```
 

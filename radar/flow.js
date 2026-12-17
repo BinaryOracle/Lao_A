@@ -1,6 +1,7 @@
 const M=B.market,board=B.extra.board,G=board.groups,P=board.pool
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
-const rto=(n,d)=>d?fmt(100*n/d)+'%':'—',small=t=>'<small>'+t+'</small>',note=t=>'<p class="note">'+t+'</p>'
+const shownCount=x=>x==null||!Number.isFinite(Number(x))?'—':num(Number(x))
+const rto=(n,d)=>n==null||d==null||!Number.isFinite(Number(n))||!Number.isFinite(Number(d))||!Number(d)?'—':fmt(100*n/d)+'%',small=t=>'<small>'+t+'</small>',note=t=>'<p class="note">'+t+'</p>'
 const live=()=>day===L,wide=()=>B.recent[dates[day]]||M[day],short=i=>dates[i].slice(5).replace('-','/'),now=k=>B.cycle[k][day]
 const color=s=>/主升|升温|加速|高潮|主线|确认接替/.test(s)?'#af3426':/退潮|弱势|冰点|失败|补跌|掉队/.test(s)?'#076b53':/启动|异动|修复/.test(s)?'#2855a5':/分歧|尝试|逆势|热点/.test(s)?'#925412':'#50666c'
 const tone=s=>'--tone:'+color(s)+';--wash:'+color(s)+'14'
@@ -76,22 +77,22 @@ function aiBlock(){
 }
 function compareMood(){
  let a=wide(),m=M[day],b=B.noon
- return '<div class="brief">'+sentence('情绪　'+trend('cycle'),(live()&&b?'午间'+b.market.phase+'，当前'+m.phase+'。':'当前'+m.phase+'。')+'上涨 '+num(a.up)+' 家，下跌 '+num(a.dn)+' 家。'+(live()&&b?'较午间上涨家数变化 '+sig(a.up-b.wide.up,0)+'。':''))+sentence('赚钱效应　'+trend('gain'),'昨强续涨 '+rto(a.more,a.strong)+'，平均 '+paint(a.earn)+'，开盘至今 '+paint(a.follow)+'。')+sentence('亏钱效应　'+trend('pain'),'昨强反跌 ≥5% 的有 '+a.reverse+' 只。昨弱续跌 '+rto(a.sink,a.weak)+'，其中 '+a.sink5+' 只再跌 ≥5%。')+'</div>'
+ return '<div class="brief">'+sentence('情绪　'+trend('cycle'),(live()&&b?'午间'+b.market.phase+'，当前'+m.phase+'。':'当前'+m.phase+'。')+'上涨 '+num(a.up)+' 家，下跌 '+num(a.dn)+' 家。'+(live()&&b?'较午间上涨家数变化 '+sig(a.up-b.wide.up,0)+'。':''))+sentence('赚钱效应　'+trend('gain'),'昨强续涨 '+rto(a.more,a.strong)+'，平均 '+paint(a.earn)+'，开盘至今 '+paint(a.follow)+'。')+sentence('亏钱效应　'+trend('pain'),'昨强反跌 ≥5% 的有 '+shownCount(a.reverse)+' 只。昨弱续跌 '+rto(a.sink,a.weak)+'，其中 '+shownCount(a.sink5)+' 只再跌 ≥5%。')+'</div>'+(live()&&a.detailMissing?.length?note('本日收盘归档未包含 '+a.detailMissing.length+' 项个股细分统计，相关位置显示为“—”。'):'' )
 }
 function evidence(){
  if(!live())return ''
- let a=G.昨日涨停,b=G.昨日二板,s=G.昨日首板,c=G.昨日跌停,highest=Math.max(...P.map(x=>x.h)),top=P.filter(x=>x.h===highest).map(x=>x.name).join('、')
+ let a=G.昨日涨停,b=G.昨日二板,s=G.昨日首板,c=G.昨日跌停,highest=P.length?Math.max(...P.map(x=>x.h)):null,top=highest==null?'':P.filter(x=>x.h===highest).map(x=>x.name).join('、')
  let old=P.filter(x=>x.y===Math.max(...P.map(v=>v.y))).map(x=>esc(x.name)+' '+x.y+' 板，当前'+explain(x)).join('、')
  let z=P.filter(x=>x.y===2&&x.h),p=keys.filter(k=>now(k).ret>=1.5&&now(k).breadth>=70&&now(k).cap>=0)
  let separate=keys.filter(k=>now(k).bestR>=8&&now(k).breadth<50)
  let fail=P.filter(v=>v.y>=2&&!v.h&&v.r<=-5).map(v=>esc(v.name))
  return section('超短线信号与验证条件','<div class="matrix">'+
- sentence('高度变化',old+'。当前最高为 '+esc(top)+' '+highest+' 板。'+(P.some(v=>v.h===highest-1)?'次高梯队仍有承接。':'下一梯队空缺，留意最高板开板时是否出现跟跌。'))+
- sentence('中位股风险','昨二板晋级 '+b.sealed+'/'+b.n+'，开盘至今均值 '+paint(b.intra)+'。'+(z.length?'晋级的 '+z.map(x=>esc(x.name)+(x.flat?' 为一字板':'')).join('、')+'。':'')+'昨首板开盘后均值 '+paint(s.intra)+'。')+
+ sentence('高度变化',board.partial?'收盘摘要记录的高位样本 '+(old||'缺失')+'。完整梯队名单未保留，无法核实全市场最高板及次高梯队。':old+'。当前最高为 '+esc(top)+' '+shownCount(highest)+' 板。'+(P.some(v=>v.h===highest-1)?'次高梯队仍有承接。':'下一梯队空缺，留意最高板开板时是否出现跟跌。'))+
+ sentence('中位股风险','昨二板晋级 '+shownCount(b.sealed)+'/'+shownCount(b.n)+'，开盘至今均值 '+paint(b.intra)+'。'+(z.length?'晋级的 '+z.map(x=>esc(x.name)+(x.flat?' 为一字板':'')).join('、')+'。':'')+'昨首板开盘后均值 '+paint(s.intra)+'。')+
  sentence('接力盈亏','昨板对昨收 '+paint(a.premium)+'，从开盘算 '+paint(a.intra)+'。'+(a.premium>0&&a.intra<0?'隔夜持有仍有平均溢价，开盘接力却出现亏损。':'两种入场时点的收益要分开观察。'))+
- sentence('负反馈延续','昨日跌停的 '+c.n+' 只中 '+c.down+' 只仍跌停。昨日连板断板且跌幅达 5% 的有 '+fail.length+' 只，包括 '+(fail.slice(0,5).join('、')||'暂无')+'。')+
+ sentence('负反馈延续','昨日跌停的 '+shownCount(c.n)+' 只中 '+shownCount(c.down)+' 只仍跌停。昨日连板断板且跌幅达 5% 的有 '+fail.length+' 只，包括 '+(fail.slice(0,5).join('、')||'暂无')+'。')+
  sentence('有无扩散','上涨面达七成、均涨至少 1.5% 且中军不跌的有 '+(p.map(k=>link(k)).join('')||'暂无')+'。'+(separate.length?separate.join('、')+' 出现强股涨至少 8% 但组内不足半数上涨。':''))+
- sentence('下一步看什么','若昨日涨停股开盘后均值转正、跌停家数从 '+G.今日跌停.n+' 家收缩，修复可信度提高。若高标掉队且中位断板继续大跌，退潮风险上升。')+'</div>',go(7,'对应名单'))
+ sentence('下一步看什么','若昨日涨停股开盘后均值转正、跌停家数从 '+shownCount(G.今日跌停.n)+' 家收缩，修复可信度提高。若高标掉队且中位断板继续大跌，退潮风险上升。')+'</div>',go(7,'对应名单'))
 }
 function home(){
  let a=wide(),m=M[day],z=B.handoffs.filter(z=>z.i===day),leaders=keys.filter(k=>now(k).category==='主线').sort((a,b)=>now(b).ret-now(a).ret)
@@ -102,7 +103,7 @@ function home(){
  (ai?'<div class="summaryBand"><b>'+esc(B.ai.model)+(isDec15()?' 研判 · 已复核　':' 研判　')+'</b>'+esc(isDec15()&&B.ai.generated==='2026-12-15 15:08'?ai.总判断.replace('昨日强势股相对昨收尚有溢价','昨日涨停组相对昨收尚有溢价').replace('；','。'):ai.总判断)+'</div>':'')+
  compareMood()+(live()?'<div class="summaryBand"><a href="龙虎榜.html" style="font-weight:700;color:#155949">龙虎榜 · 热点股与席位动向 ↗</a>　按独立披露日更新，可查近十日机构、游资关联及跨股买卖。'+['000158','002685','002281'].map(c=>'<a style="color:#155949;margin-right:12px" href="龙虎榜.html?code='+c+'">'+esc(name(c))+'</a>').join('')+'</div>':'')+categories()+tapeHome()+
  '<div class="intro"><div><div class="row"><h2>情绪与盈亏效应</h2>'+span()+'</div>'+stages(M)+'<div class="flowchart" id="curve"></div>'+go(5,'盈亏传导')+go(6,'同类日后续')+'</div><div><div class="row"><h2>关键节点</h2>'+(live()?go(7):go(1))+'</div>'+
- (live()?'<article class="event"><h3>接力分层 · '+G.今日首板.n+' 只首板，'+(G.今日涨停.n-G.今日首板.n)+' 只连板</h3><p>昨日首板晋级 '+G.昨日首板.sealed+'/'+G.昨日首板.n+'，二进三 '+G.昨日二板.sealed+'/'+G.昨日二板.n+'。昨日涨停股均涨跌 '+paint(G.昨日涨停.premium)+'，开盘后 '+paint(G.昨日涨停.intra)+'。</p></article>':'')+
+ (live()?'<article class="event"><h3>接力分层 · '+shownCount(G.今日首板.n)+' 只首板，'+shownCount(G.今日涨停.n!=null&&G.今日首板.n!=null?G.今日涨停.n-G.今日首板.n:null)+' 只连板</h3><p>昨日首板晋级 '+shownCount(G.昨日首板.sealed)+'/'+shownCount(G.昨日首板.n)+'，二进三 '+shownCount(G.昨日二板.sealed)+'/'+shownCount(G.昨日二板.n)+'。昨日涨停股均涨跌 '+paint(G.昨日涨停.premium)+'，开盘后 '+paint(G.昨日涨停.intra)+'。</p></article>':'')+
  z.slice(0,2).map(z=>handoff(z)).join('')+keys.filter(k=>now(k).node&&!z.some(t=>t.theme===k)).sort((a,b)=>Math.abs(now(b).ret)-Math.abs(now(a).ret)).slice(0,z.length?1:3).map(k=>'<article class="event"><h3>'+link(k)+flag(now(k).node,now(k).phase)+'</h3><p>'+diagnostic(now(k))+'</p></article>').join('')+
  (live()?go(3,'急跌与候选股分时'):'')+'</div></div>'+
  '<div class="idx">'+D[day][10].map(([v,r],i)=>'<span>'+B.idx[i]+' '+fmt(v,2)+' '+paint(r)+'</span>').join('')+'</div>'+

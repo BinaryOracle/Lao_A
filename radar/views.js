@@ -10,31 +10,31 @@ function exportLadder(){excel([['代码',...cols],...stockList().map(x=>[x.s,x.n
 function ladderList(){
  let list=stockList()
  $('tickerTabs').innerHTML=filters.map(([k,p],i)=>'<button onclick="setStock('+i+')" class="'+(boardFilter===i?'on':'')+'">'+k+' '+P.filter(p).length+'</button>').join('')
- $('stockTable').innerHTML=list.length?table(cols,list.map(x=>[esc(x.name)+' '+small(x.s),yesterday(x),flag(explain(x),x.h?'升温':x.down?'退潮':'分歧'),paint(x.r),paint(x.open),paint(x.intra),paint(x.dd),paint(x.rise),fmt(x.amt,2),x.first||'—',x.h?(x.lastSeal||'—'):'—'])):note('这一时点没有符合条件的个股。')
+ $('stockTable').innerHTML=(list.length?table(cols,list.map(x=>[esc(x.name)+' '+small(x.s),yesterday(x),flag(explain(x),x.h?'升温':x.down?'退潮':'分歧'),paint(x.r),paint(x.open),paint(x.intra),paint(x.dd),paint(x.rise),fmt(x.amt,2),x.first||'—',x.h?(x.lastSeal||'—'):'—'])):note('这一时点没有符合条件的个股。'))+(board.partial?note('当前收盘档案只保留了部分梯队名单，名单与高度不完整。'): '')
 }
 function ladder(){
- let cap=Math.max(0,...P.map(x=>x.h)),broken=G.今日炸板.n,sealed=G.今日涨停.n,down=G.今日跌停.n
- let top=P.filter(x=>x.h===cap&&cap).map(x=>esc(x.name)),last=P.filter(x=>x.y===Math.max(...P.map(y=>y.y)))
- let path=Array.from({length:cap},(_,i)=>cap-i).map(j=>{
+ let cap=P.length?Math.max(0,...P.map(x=>x.h)):null,broken=G.今日炸板.n,sealed=G.今日涨停.n,down=G.今日跌停.n
+ let top=P.filter(x=>x.h===cap&&cap).map(x=>esc(x.name)),last=P.length?P.filter(x=>x.y===Math.max(...P.map(y=>y.y))):[]
+ let path=Array.from({length:cap||0},(_,i)=>(cap||0)-i).map(j=>{
  let a=P.filter(x=>x.h===j)
  return '<div class="grade"><b>'+j+' 板 · '+a.length+'</b><div>'+(a.length?a.map(x=>'<span>'+esc(x.name)+small(x.flat?'一字':x.back?'回封':x.first||'')+'</span>').join(''):small('梯队空缺'))+'</div></div>'}).join('')
  let strong=G.昨日涨停,mid=G.昨日二板,low=G.昨日首板,high=G.昨日三板及以上
  let lines=['昨日涨停','昨日首板','昨日二板','昨日三板及以上','昨日炸板','昨日跌停','高位断板']
  let a=B.ai?.analysis
- $('main').innerHTML=head('接力梯队与日内风险',dates[L]+' '+B.tm+' · 沪深 '+board.n+' 只非 ST 等可比个股 · 按触及限价和快照价估算',false)+
- '<div class="metrics">'+metric('当前最高板',cap+'<em>板</em>',top.join('、'))+metric('涨停 / 跌停',sealed+' / '+down,'首板 '+G.今日首板.n+' · 连板 '+(sealed-G.今日首板.n))+metric('炸板未封占比',rto(broken,sealed+broken),broken+' 只未封 / '+(sealed+broken)+' 只触板')+metric('昨板开盘至今',paint(strong.intra),'相对昨收 '+pct(strong.premium))+'</div>'+
- '<div class="stateLine">'+sentence('高度变化','昨日最高 '+last.map(x=>esc(x.name)+' '+x.y+' 板，今日'+explain(x)).join('、')+'。当前最高 '+top.join('、')+' '+cap+' 板。跨题材高度变化并不等于同板块接替。')+
- sentence('低位与中位','首进二 '+low.sealed+'/'+low.n+'，二进三 '+mid.sealed+'/'+mid.n+'，昨三板及以上晋级 '+high.sealed+'/'+high.n+'。'+(mid.intra<low.intra?'二板组开盘后更弱。':'首板组开盘后没有明显优势。'))+
- sentence('亏损集中区','昨二板中 '+mid.heavy+' 只跌幅达到 5%。昨日跌停股中 '+G.昨日跌停.down+' 只仍跌停。今日已有 '+P.filter(x=>x.back).length+' 只观察到分钟级回封。')+'</div>'+
+ $('main').innerHTML=head('接力梯队与日内风险',dates[L]+' '+B.tm+' · 沪深 '+shownCount(board.n)+' 只非 ST 等可比个股 · 按触及限价和快照价估算',false)+
+ '<div class="metrics">'+metric(board.partial?'已知梯队高度':'当前最高板',cap==null?'—':cap+'<em>板</em>',top.join('、'))+metric('涨停 / 跌停',shownCount(sealed)+' / '+shownCount(down),'首板 '+shownCount(G.今日首板.n)+' · 连板 '+shownCount(sealed!=null&&G.今日首板.n!=null?sealed-G.今日首板.n:null))+metric('炸板未封占比',rto(broken,sealed!=null&&broken!=null?sealed+broken:null),shownCount(broken)+' 只未封 / '+shownCount(sealed!=null&&broken!=null?sealed+broken:null)+' 只触板')+metric('昨板开盘至今',paint(strong.intra),'相对昨收 '+pct(strong.premium))+'</div>'+
+ '<div class="stateLine">'+sentence('高度变化','已知昨日高位股 '+last.map(x=>esc(x.name)+' '+x.y+' 板，今日'+explain(x)).join('、')+'。'+(board.partial?'收盘档案未保存完整梯队，无法核实全市场最高板。':'当前最高 '+top.join('、')+' '+shownCount(cap)+' 板。')+'跨题材高度变化并不等于同板块接替。')+
+ sentence('低位与中位','首进二 '+shownCount(low.sealed)+'/'+shownCount(low.n)+'，二进三 '+shownCount(mid.sealed)+'/'+shownCount(mid.n)+'，昨三板及以上晋级 '+shownCount(high.sealed)+'/'+shownCount(high.n)+'。'+(mid.intra==null||low.intra==null?'开盘后均值缺失。':mid.intra<low.intra?'二板组开盘后更弱。':'首板组开盘后没有明显优势。'))+
+ sentence('亏损集中区','昨二板中 '+shownCount(mid.heavy)+' 只跌幅达到 5%。昨日跌停股中 '+shownCount(G.昨日跌停.down)+' 只仍跌停。今日已有 '+P.filter(x=>x.back).length+' 只观察到分钟级回封。')+'</div>'+
  (a?'<p class="call">'+esc(a.接力与断板)+'</p>':'')+
- section('昨日持有与今日接力',table(['来源','样本','当前涨停','占比','均开幅度','对昨收均值','开盘至今均值','大跌 ≥5%','当前跌停'],lines.map(k=>{let g=G[k];return [k,g.n,g.sealed,rto(g.sealed,g.n),paint(g.open),paint(g.premium),paint(g.intra),g.heavy,g.down]}))+note('昨日涨停分层按连续收盘涨停天数。高位断板指昨日 ≥2 板且当前未封，盘中可变化。开盘至今按开盘价等权计算，包含一字板，不能视为可成交收益。'))+
+ section('昨日持有与今日接力',table(['来源','样本','当前涨停','占比','均开幅度','对昨收均值','开盘至今均值','大跌 ≥5%','当前跌停'],lines.map(k=>{let g=G[k];return [k,shownCount(g.n),shownCount(g.sealed),rto(g.sealed,g.n),paint(g.open),paint(g.premium),paint(g.intra),shownCount(g.heavy),shownCount(g.down)]}))+note('昨日涨停分层按连续收盘涨停天数。高位断板指昨日 ≥2 板且当前未封，盘中可变化。开盘至今按开盘价等权计算，包含一字板，不能视为可成交收益。'))+
  section('今日连板梯队',path)+section('异动与风险名单','<div class="boardTabs" id="tickerTabs"></div><div id="stockTable"></div>'+note('¹ 分钟记录采集于 '+obsTime()+'。时间为可见分钟末价首次到板、最后一次回到涨停的时刻。分钟内开板和回封可能漏记。无时间表示没有采到有效分钟记录。高开后跳水要求开盘 ≥3% 且现跌 ≥3%。'),small('按所选范围导出'))+
  externalBoards()
  ladderList()
 }
 function earnings(){
  const r=wide(),m=M[day],rows=M.slice(...range())
- function bar(label,n,total,c){return '<div class="ruler"><span>'+label+'</span><div class="bar"><i style="--per:'+(total?n*100/total:0)+'%;--color:'+c+'"></i></div><strong>'+n+'</strong>'+small(rto(n,total))+'</div>'}
+ function bar(label,n,total,c){let known=n!=null&&total!=null&&Number(total)>0;return '<div class="ruler"><span>'+label+'</span><div class="bar"><i style="--per:'+(known?Math.max(0,Math.min(100,100*n/total)):0)+'%;--color:'+c+'"></i></div><strong>'+shownCount(n)+'</strong>'+small(rto(n,total))+'</div>'}
  $('main').innerHTML=head('赚钱效应与亏钱效应',dates[day]+' · '+at()+'　横向对比取'+(B.recent[dates[day]]?'沪深京近期':'沪深长样本')+' '+r.n+' 只，时间序列均使用沪深长样本')+compareMood()+
  '<div class="compare"><div>'+section('昨日涨幅 ≥5% 的 '+r.strong+' 只',bar('续涨',r.more,r.strong,'#c64739')+bar('再涨 ≥5%',r.double,r.strong,'#c64739')+bar('反跌 ≥5%',r.reverse,r.strong,'#0a765a')+bar('开盘后盈利',r.followW,r.strong,'#c64739')+'<p>隔夜持有均值 '+paint(r.earn)+'，开盘后均值 '+paint(r.follow)+'。</p>')+'</div><div>'+
  section('昨日跌幅 ≥5% 的 '+r.weak+' 只',bar('反弹',r.bounce,r.weak,'#c64739')+bar('续跌',r.sink,r.weak,'#0a765a')+bar('再跌 ≥5%',r.sink5,r.weak,'#0a765a')+'<p>对昨收均值 '+paint(r.weakR)+'，开盘后均值 '+paint(r.weakOpen)+'。</p>'+note('同一组合中的统计可以重叠。'))+'</div></div>'+

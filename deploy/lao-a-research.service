@@ -1,0 +1,19 @@
+[Unit]
+Description=Refresh Lao A historical research after the verified market close
+Wants=network-online.target
+After=network-online.target lao-a-live.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=www-data
+WorkingDirectory=/home/ubuntu/Lao_A
+ExecStart=/usr/bin/python3 -B radar/incremental.py --state /var/lib/lao-a-live --public /var/www/lao-a
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/www/lao-a /var/lib/lao-a-live
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0022
