@@ -109,8 +109,8 @@ class TestLive(unittest.TestCase):
             self.assertIsNone(analyst.board_summary(p,"2026-12-14"))
 
     def test_daily_ai_receives_fact_pool_and_returns_ai_selected_watchlist(self):
-        scenario=dict(逆向机会候选=[dict(场景="强势板块分歧后的回流观察")],
-                      一致性兑现风险=[],历史校准=[])
+        history_context=dict(历史校准=[dict(标题="历史样本",数据="样例数值",口径="独立样本")],
+                             方法边界="不按阈值生成买点、卖点或观察名单。")
         candidate=dict(代码="600001",名称="样例核心",当日涨幅=4.2,开盘涨幅=1.1,
                        开盘至收盘=3.0,最高回撤=-1.3,盘面角色=["板块领涨"],
                        板块关系=[dict(板块="样例主线",类别="主线",当前阶段="主升")],
@@ -129,18 +129,18 @@ class TestLive(unittest.TestCase):
                       prediction="持平",target="下一交易日收盘")]
         with tempfile.TemporaryDirectory() as root,patch.dict("os.environ",{"CREDENTIALS_DIRECTORY":root}), \
                 patch.object(analyst,"summary",return_value={}), \
-                patch.object(analyst,"build_scenarios",return_value=scenario), \
+                patch.object(analyst,"build_historical_context",return_value=history_context), \
                 patch.object(analyst,"build_candidate_pool",return_value=[candidate]), \
                 patch.object(analyst,"now",side_effect=[at("15:08","2026-12-18"),at("15:08","2026-12-18")]), \
                 patch.object(analyst,"relay",return_value=response) as relay:
             (Path(root)/"relay").write_text("token-for-tests")
             result=analyst.assess(market,"盘后测试",records,True)
         payload=json.loads(relay.call_args.args[2]["messages"][1]["content"])
-        self.assertEqual(payload["反人性情景筛选"],scenario)
+        self.assertEqual(payload["历史样本校准"],history_context)
         self.assertEqual(payload["候选个股池"],[candidate])
         self.assertIn("反人性买卖点",result["text"])
         self.assertIn("观察期判断逻辑",result["text"])
-        self.assertEqual(result["scenarioSignals"],scenario)
+        self.assertEqual(result["historicalContext"],history_context)
         self.assertEqual(result["watchlist"][0]["名称"],"样例核心")
         self.assertEqual(result["watchlist"][0]["板块与角色"],["板块领涨"])
 

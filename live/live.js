@@ -332,10 +332,10 @@ function ai(s){
  <div class="call">${base(r)} → <b>${safe(r.target)} · ${safe(r.prediction)}</b>　${test(r)}</div>
  <div class="notes">${show(r)}</div>
  ${rows[1]?'<p class="call"><b>上一份 · '+safe(clock(rows[1].generated))+'</b>　'+safe(rows[1].headline)+'　'+test(rows[1])+'</p>':''}`
- const scenarios=r.scenarioSignals
+ const historyContext=r.historicalContext||r.scenarioSignals
  const watchlist=Array.isArray(r.watchlist)?r.watchlist:null
  const tomorrow=r.target==='下一交易日收盘'
- const watchTitle=tomorrow?'明日重点观察标的':`${safe(r.target||'下一观察时点')}重点观察标的`
+ const watchTitle=tomorrow?'下一交易日重点观察标的':`${safe(r.target||'下一观察时点')}重点观察标的`
  const themeHistory=Object.fromEntries((r.facts?.观察组||[]).map(v=>[v.title,v.近十日阶段轨迹||[]]))
  const relationText=rel=>{
   const path=themeHistory[rel.板块]||[]
@@ -352,17 +352,16 @@ function ai(s){
    <p class="watchLogic">${safe(v.逻辑判断)}</p>
    ${factText(v.事实||{})}
    ${(v.支持证据||[]).length?`<div class="watchEvidence"><b>支持证据</b><ul>${v.支持证据.map(x=>'<li>'+safe(x)+'</li>').join('')}</ul></div>`:''}
-   <dl><dt>反证与矛盾</dt><dd>${safe(v.反证与矛盾||'—')}</dd><dt>${tomorrow?'明日观察点':'验证观察点'}</dt><dd>${safe(v.观察点||'—')}</dd><dt>撤销观察</dt><dd>${safe(v.撤销观察条件||'—')}</dd></dl>
+   <dl><dt>反证与矛盾</dt><dd>${safe(v.反证与矛盾||'—')}</dd><dt>${tomorrow?'下一交易日观察点':'验证观察点'}</dt><dd>${safe(v.观察点||'—')}</dd><dt>撤销观察</dt><dd>${safe(v.撤销观察条件||'—')}</dd></dl>
    <details class="watchSource"><summary>查看板块与接力原始数据</summary>${sourceText(v.事实||{})}</details>
   </article>`).join('')}</div>${r.watchlistNote?`<p class="fine">${safe(r.watchlistNote)}</p>`:''}`:`<p class="nextDayEmpty">${safe(r.watchlistNote||'AI综合当日盘面后，没有找到证据足以支持该观察期重点关注的单只标的，因此留空。空清单也是判断结果。')}</p>`
  const watchLogic=r.text?.观察期判断逻辑?`<p class="nextDayLogic"><b>整体判断</b>${safe(r.text.观察期判断逻辑)}</p>`:''
- let auxiliary='<p class="fine">这份研判没有保存量化情景线索。</p>'
- if(scenarios){
-  const renderSignals=(title,rows,kind,empty)=>`<div class="antiBiasColumn ${kind}"><h4>${title}</h4>${rows?.length?rows.map(v=>`<article class="antiBiasCard"><div class="antiBiasCardHead"><b>${safe(v.场景)}</b><span>${safe(v.状态||'待验证')}</span></div><small>${safe(v.板块)} · ${safe(v.标的)} · ${safe(v.性质)}</small><ul>${(v.证据||[]).map(x=>'<li>'+safe(x)+'</li>').join('')}</ul><dl><dt>确认条件</dt><dd>${safe(v.确认条件)}</dd><dt>失效条件</dt><dd>${safe(v.失效条件)}</dd></dl></article>`).join(''):emptyLine(empty)}</div>`
-  const refs=scenarios.历史校准||[]
-  auxiliary=`<div class="antiBiasGrid">${renderSignals('逆向机会量化线索',scenarios.逆向机会候选,'antiOpportunity','没有形成可供交叉验证的量化线索。')}${renderSignals('一致性转弱量化线索',scenarios.一致性兑现风险,'antiExit','没有足够广度或接力数据形成量化线索。')}</div><details class="antiBiasHistory"><summary>近两年历史校准与适用边界</summary><div>${refs.map(v=>`<article><b>${safe(v.标题)}</b><p>${safe(v.数据)}</p><small>${safe(v.口径)}</small></article>`).join('')}</div><p class="fine">历史统计和量化线索是辅助材料，不限定 AI 的观察名单，也不能解释成个股胜率或未来概率。样本选择、市场结构、涨跌停、T+1 和滑点都会影响实际表现。</p></details>`
+ let auxiliary='<p class="fine">这份研判没有保存历史校准材料。</p>'
+ if(historyContext){
+  const refs=historyContext.历史校准||[]
+  auxiliary=`<div class="antiBiasHistory"><div>${refs.map(v=>`<article><b>${safe(v.标题)}</b><p>${safe(v.数据)}</p><small>${safe(v.口径)}</small></article>`).join('')}</div><p class="fine">${safe(historyContext.方法边界||'历史样本只用于校准思路，不代表个股胜率或未来概率。')}</p><p class="fine">样本选择、市场结构、涨跌停、T+1 和滑点都会影响实际表现。</p></div>`
  }
- $('antiBias').innerHTML=`<div class="antiBiasPanel"><div class="antiBiasIntro"><div><small class="eyebrow">AI 全盘综合判断 · 仅作观察，不构成买卖指令</small><h3>${watchTitle}</h3></div><p>模型根据当日盘面自行筛选并比较候选。每只标的同时展示支持证据、反证、观察期验证点和撤销观察条件。</p></div>${watchLogic}${watchRows}<details class="auxiliarySignals"><summary>查看量化情景线索与历史校准（辅助材料，不限定观察名单）</summary>${auxiliary}</details></div>`
+ $('antiBias').innerHTML=`<div class="antiBiasPanel"><div class="antiBiasIntro"><div><small class="eyebrow">AI 全盘综合判断 · 仅作观察，不构成买卖指令</small><h3>${watchTitle}</h3></div><p>买卖点解释和观察名单均由模型结合当日全盘证据独立推演。历史样本只供校准，每只标的同时展示支持证据、反证、验证点和撤销观察条件。</p></div>${watchLogic}${watchRows}<details class="auxiliarySignals"><summary>查看历史样本校准与方法边界（不预设买卖信号）</summary>${auxiliary}</details></div>`
  $('records').innerHTML=`<h3>研判复核 · 已验证 ${checked.length} 次，方向符合 ${checked.filter(z=>z.review.hit).length} 次</h3>
  <p class="fine">展示最近 100 次成功研判。同一时段的多次预测可能相关。相对基准变化达到 ±3 分或 ±3 个百分点记为转强或转弱，其余为持平。</p>
  ${rows.map((z,i)=>`<details data-key="${safe(z.issued)}"><summary>${safe(clock(z.generated).slice(5,16))}　${safe(z.reason)} · ${safe(z.target)} ${safe(z.prediction)}　${test(z)}</summary><small>${stamp(z)}　${base(z)}</small>${i?'<div class="notes">'+show(z)+'</div>':'<p>本次研判详见上方。</p>'}</details>`).join('')}`

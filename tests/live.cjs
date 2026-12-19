@@ -5,10 +5,13 @@ const root=path.resolve(__dirname,'..')
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined})
  try{
   const fixture=JSON.parse(fs.readFileSync(process.argv[2]))
- if(fixture.history?.[0])fixture.history[0].facts={观察组:(fixture.market.themes||[]).map(t=>({title:t.title,近十日阶段轨迹:[
-  {day:'2026-12-16',phase:'分歧',tag:'高位分歧'},{day:'2026-12-17',phase:'修复',tag:'分歧回流'},
-  {day:'2026-12-18',phase:t.phase,tag:t.tag}
- ]}))}
+ if(fixture.history?.[0]){
+  fixture.history[0].facts={观察组:(fixture.market.themes||[]).map(t=>({title:t.title,近十日阶段轨迹:[
+   {day:'2026-12-16',phase:'分歧',tag:'高位分歧'},{day:'2026-12-17',phase:'修复',tag:'分歧回流'},
+   {day:'2026-12-18',phase:t.phase,tag:t.tag}
+  ]}))}
+  fixture.history[0].historicalContext={历史校准:[{标题:'历史样本校准',数据:'仅为参考样本',口径:'独立统计'}],方法边界:'不按阈值生成买点、卖点或观察名单。'}
+ }
   if(!process.argv[3])delete fixture.intraday
   const page=await browser.newPage()
   const errors=[]
@@ -63,7 +66,7 @@ const root=path.resolve(__dirname,'..')
    await click('#records summary')
    await layout()
    assert.equal(await page.locator('#analysis .notes>div').count(),Object.keys(fixture.history[0].text||{}).length)
-   assert.match(await page.locator('#antiBias').innerText(),/明日重点观察标的/)
+   assert.match(await page.locator('#antiBias').innerText(),/下一交易日重点观察标的/)
    assert.match(await page.locator('#antiBias').innerText(),/AI 全盘综合判断/)
    if(fixture.history[0].watchlist){
     assert.match(await page.locator('#antiBias').innerText(),/竞价后相对指数强弱/)
@@ -73,7 +76,8 @@ const root=path.resolve(__dirname,'..')
     assert.match(await page.locator('.watchSource').innerText(),new RegExp((fixture.market.themes[0]?.title||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'.*主线'))
     assert.match(await page.locator('.watchSource').innerText(),/近十日阶段.*分歧.*修复/)
    }
-   assert.match(await page.locator('#antiBias').innerText(),/量化情景线索与历史校准/)
+   assert.match(await page.locator('#antiBias').innerText(),/历史样本校准与方法边界（不预设买卖信号）/)
+   assert.doesNotMatch(await page.locator('#antiBias').innerText(),/逆向机会量化线索|一致性转弱量化线索/)
    assert.doesNotMatch(await page.locator('body').innerText(),/undefined|NaN/)
    assert.deepEqual(errors,[])
    console.log(width,'passed')

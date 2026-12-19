@@ -8,7 +8,7 @@ from feeds import now
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"radar"))
 from relay import relay, DEFAULT_MODEL
-from anti_bias import build_scenarios, build_candidate_pool
+from anti_bias import build_historical_context, build_candidate_pool
 
 FIELDS=["总判断","主线与轮动","情绪与接力","节点与反证","利好兑现","反人性买卖点","观察期判断逻辑","席位分歧","上次判断复核","转强条件","转弱条件"]
 METRICS={"上涨占比":lambda r:r["wide"]["share"],
@@ -376,12 +376,12 @@ def assess(m,reason,records,open_today):
     metric="上涨占比" if m["auction"] or goal=="当日午收" else "情绪分数"
     base=METRICS[metric](m)
     facts=summary(m)
-    scenario_signals=build_scenarios(m)
+    historical_context=build_historical_context(m)
     candidate_pool=build_candidate_pool(m)
     facts.update(任务=reason,预测对象=metric,验证时点=goal,当前基准=base,
                  前次判断=[{k:r.get(k) for k in ("issued","reason","metric","prediction","target","review","headline")} for r in records[-4:]],
                  近期偏差=[v["review"] for v in records if v.get("review") and not v["review"]["hit"]][-3:],
-                 反人性情景筛选=scenario_signals,
+                 历史样本校准=historical_context,
                  候选个股池=candidate_pool,
                  候选池说明="按板块角色、卡位线索、接力梯队和当日异常样本汇总原始候选；这里没有买卖评分，也没有预设观察名单。")
     if not records:
@@ -401,7 +401,7 @@ def assess(m,reason,records,open_today):
             "不将涨幅反推为新闻，不把盘后催化当盘中原因。不得虚构题材、事实、资金意图、概率、账户身份或发出交易指令。"
             "board仅为单日榜披露净额，单位万元，包含单边披露，关联标签仅供参考。缺榜明确写本次无同日榜数据，缺前次明确写无可复核记录。"
             "只复核已到期的判断，尚未到期给出维持或修正原因。明确区分活跃热点、异动、主线与前期热点，转强转弱条件可观测。"
-            "反人性情景筛选与历史校准只是量化观察材料，不能作为硬性筛选规则或结论。请结合全盘独立分析一致预期、预期差、承接、流动性、情绪结构、核心与中军分歧、旧核心负反馈之间的作用。无充分证据时明确说没有形成可验证判断，不要硬造买点或卖点。"
+            "不使用固定阈值预先筛出逆向买点或一致性卖点。请从全盘材料自主提出可能解释，并并列检验相反解释，比较一致预期、预期差、承接、流动性、情绪结构、核心与中军分歧、旧核心负反馈之间的作用。历史样本仅提供背景，不替今天下结论。无充分证据时明确说没有形成可验证判断，不要硬造买点或卖点。"
             "把逆向观察理解为等待抛压释放后出现可见承接，不等于下跌就抄底；一致性兑现观察需有广度、接力、开盘回落或板块核心与中军同时走弱等证据。价格高开回落只能称高开组兑现迹象，不能声称由利好造成。"
             "高风险逆向候选需额外提醒一字涨跌停、T+1和次日无法退出的可交易性约束。历史校准只是本项目固定观察组和事件样本的经验统计，不是未来成功概率，不得迁移成个股概率或收益承诺。"
             "重点观察清单必须由你对当日全盘自行综合判断，不得照搬固定条件、静态权重或预设优先级。候选个股池只是可核验的材料集合，不是规则筛出的答案。观察期限以输入中的验证时点为准，不得把盘中观察误标成明日。"
@@ -437,7 +437,7 @@ def assess(m,reason,records,open_today):
     return dict(issued=issued.isoformat(timespec="seconds"),generated=completed.isoformat(timespec="seconds"),
         quote=m["day"]+" "+m["time"],sample=m["sample"],reason=reason,model=DEFAULT_MODEL,
         target=goal,metric=metric,base=base,prediction=pred,headline=result["总判断"],
-        text={k:result[k] for k in FIELDS},scenarioSignals=scenario_signals,
+        text={k:result[k] for k in FIELDS},historicalContext=historical_context,
         watchlist=watchlist,watchlistNote=watchlist_note,
         minuteReview=bool(m.get("intradayReview")),board=m["board"] and m["board"]["time"],
         missing=m["context"]["missing"],facts=facts)
