@@ -394,6 +394,55 @@ section{box-shadow:0 2px 5px #12322f03}
 .deepChecks li{margin:5px 0}
 .deepChip{display:inline-flex;gap:5px;align-items:center;padding:2px 7px;margin:2px 3px 2px 0;border:1px solid #dae8e2;background:#fff;border-radius:5px;font-size:12px}
 .deepChip::before{content:"";display:block;width:9px;height:3px;background:var(--dot)}
+.antiBiasNotice{margin-top:14px;padding:12px;border:1px dashed #cadad3;border-radius:9px;background:#f7faf8}
+.antiBiasPanel{margin:18px 0 22px;padding:17px;border:1px solid #d7e4de;border-radius:13px;background:linear-gradient(145deg,#f5faf7,#fff 62%)}
+.antiBiasIntro{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:13px}
+.antiBiasIntro .eyebrow{color:#386d5a;font-size:11px;font-weight:700;letter-spacing:.06em}
+.antiBiasIntro h3{margin:3px 0 0;font-size:18px}
+.antiBiasIntro>p{max-width:600px;margin:0;color:#52666a;font-size:12px;line-height:1.6}
+.antiBiasGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.antiBiasColumn{min-width:0;padding:12px;border:1px solid #e1eae5;border-radius:10px;background:#fff}
+.antiBiasColumn h4{margin:0 0 9px;font-size:14px}
+.antiOpportunity h4{color:#8a5b20}.antiExit h4{color:#a64136}
+.antiBiasCard{margin:8px 0;padding:11px;border-radius:8px;background:#f7faf8;overflow-wrap:anywhere}
+.antiBiasCardHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.antiBiasCardHead b{font-size:13px}
+.antiBiasCardHead span{flex:none;padding:2px 7px;border-radius:999px;background:#edf2ee;color:#66746c;font-size:10px}
+.antiBiasCard>small{display:block;margin:4px 0 7px;color:#657579}
+.antiBiasCard ul{margin:5px 0 8px;padding-left:18px;color:#344c4e;font-size:12px;line-height:1.55}
+.antiBiasCard dl{display:grid;grid-template-columns:60px 1fr;gap:4px 7px;margin:0;font-size:11px;line-height:1.55}
+.antiBiasCard dt{font-weight:700;color:#386d5a}.antiExit .antiBiasCard dt{color:#a64136}
+.antiBiasCard dd{margin:0;color:#506266}
+.antiBiasHistory{margin-top:12px;padding-top:8px;border-top:1px solid #e1eae5}
+.antiBiasHistory summary{cursor:pointer;color:#48605d;font-size:12px;font-weight:650}
+.antiBiasHistory>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:9px 0}
+.antiBiasHistory article{padding:9px;border-radius:8px;background:#fff;border:1px solid #e5ece8}
+.antiBiasHistory article b{font-size:11px}.antiBiasHistory article p{font-size:11px;line-height:1.55;margin:5px 0}.antiBiasHistory article small{color:#70807d;font-size:10px}
+.antiBiasHistory>.fine{margin:5px 0 0}
+.nextDayLogic{padding:12px 14px;margin:0 0 12px;border-left:3px solid #367b67;border-radius:4px;background:#edf6f1;color:#344d48;font-size:13px;line-height:1.7}
+.nextDayLogic b{display:block;margin-bottom:3px;color:#155848}
+.nextDayCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.nextDayCard{min-width:0;padding:14px;border:1px solid #dce8e2;border-radius:10px;background:#fff;overflow-wrap:anywhere}
+.nextDayHead{display:flex;align-items:center;gap:9px}
+.nextDayHead>div{min-width:0;flex:1}
+.nextDayHead b{font-size:15px}
+.nextDayHead small{display:block;color:#64777a;font-size:11px}
+.nextDayHead em{flex:none;border-radius:999px;padding:3px 8px;background:#e7f2ed;color:#28614f;font-size:10px;font-style:normal}
+.watchRank{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#174f48;color:#fff;font-size:12px;font-weight:700}
+.watchLogic{margin:11px 0 8px;color:#1e3e3a;font-weight:600;line-height:1.65}
+.watchFacts{font-size:11px;color:#596d70;margin:6px 0}
+.watchRelations{margin:6px 0;padding-left:17px;color:#596d70;font-size:11px;line-height:1.65}
+.watchRelations li{margin:5px 0}
+.phaseTrail{display:block;margin-top:3px;color:#70807c;font-size:10px;line-height:1.7}
+.watchEvidence{padding:8px 10px;border-radius:6px;background:#f0f7f3;font-size:11px;color:#3c5852}
+.watchEvidence ul{margin:4px 0 0;padding-left:16px}
+.nextDayCard dl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:5px 8px;margin:10px 0 0;font-size:11px;line-height:1.6}
+.nextDayCard dt{font-weight:700;color:#386d5a}.nextDayCard dd{margin:0;color:#4e6265}
+.watchSource{border-top:1px solid #e4ece8;margin-top:8px;padding-top:4px}
+.watchSource summary,.auxiliarySignals>summary{font-size:11px;color:#536d67}
+.nextDayEmpty{padding:16px;border:1px dashed #c9d9d1;border-radius:8px;background:#f8fbf9;color:#5c706b;font-size:13px}
+.auxiliarySignals{margin-top:15px;padding-top:7px;border-top:1px solid #e1eae5}
+.auxiliarySignals .antiBiasGrid{margin-top:8px}
 #frozenPanel{margin-top:14px;border-top:1px solid #dbe8e3;padding-top:12px}
 #frozenPlot{height:315px}
 @media(max-width:600px){
@@ -402,6 +451,7 @@ section{box-shadow:0 2px 5px #12322f03}
  .deepSummary h3{font-size:16px}
  .deepGrid,.deepMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .deepGrid{grid-template-columns:1fr}
+ .antiBiasPanel{padding:11px}.antiBiasIntro{display:block}.antiBiasIntro>p{margin-top:7px}.antiBiasGrid,.nextDayCards{grid-template-columns:1fr}.antiBiasHistory>div{grid-template-columns:1fr}
  #frozenPlot{height:250px}
  #followLive,#deepRun{font-size:12px}
 }

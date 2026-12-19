@@ -130,8 +130,11 @@ def themes(seed,q,date,auction):
         z["category"]=mark(context,title,len(seq)-1)
         candidate=signal(context,title,len(seq)-1)
         if candidate and candidate["new"]:candidate["name"]=stock(candidate["new"])["name"]
+        phase_history=[{k:v.get(k) for k in ("day","phase","tag","heat","five","ret","breadth","leadR","cap","nup","n")}
+                       for v in seq[-10:]]
         out.append(dict(z,title=title,leader=stock(leader),caps=list(map(stock,caps)),members=list(map(stock,codes)),
-                        best=stock(z["best"]),candidate=candidate,previous=seq[-2]["phase"],series=[v["heat"] for v in seq[-10:]]))
+                        best=stock(z["best"]),candidate=candidate,previous=seq[-2]["phase"],
+                        series=[v["heat"] for v in seq[-10:]],phaseHistory=phase_history))
     return sorted(out,key=lambda z:-z.get("heat",z["ret"])),context["ts"]
 
 

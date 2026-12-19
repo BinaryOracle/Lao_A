@@ -50,6 +50,22 @@ class TestLive(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         feeds.quotes({"codes":["000001"],"names":{}},"2026-12-15")
 
+    def test_live_theme_snapshot_keeps_recent_phase_path(self):
+        codes=["600001","600002","600003","600004"]
+        days=[[f"2026-11-{i+1:02d}",.2] for i in range(19)]
+        rets={c:[.2+i*.01 for i in range(40)] for c in codes}
+        money={c:[100+i for i in range(20)] for c in codes}
+        history=[[61+i*.2,"",.5,1.4,65,codes[0],codes[1:],0,1.1,.2] for i in range(15)]
+        seed=dict(days=days,rets=rets,money=money,ts={"样例主线":history},
+                  themes={"样例主线":codes},names={c:"样例"+c[-1] for c in codes})
+        quotes={c:[seed["names"][c],"20261218150000",101,2,1000,99,100,103,97,108,88] for c in codes}
+        quotes["sh000300"]=["沪深300","20261218150000",4100,1.2,99999,4000,4010,4120,3990,4400,3600]
+
+        rows,_=engine.themes(seed,quotes,"2026-12-18",False)
+        self.assertEqual(len(rows[0]["phaseHistory"]),10)
+        self.assertEqual(rows[0]["phaseHistory"][-1]["day"],"2026-12-18")
+        self.assertIn("phase",rows[0]["phaseHistory"][-1])
+
     def test_one_review_per_slot_and_event_limits(self):
         with tempfile.TemporaryDirectory() as root,patch.object(svc,"STATE",Path(root)),patch.object(svc,"CONTROL",{}):
             day="2026-12-15"
@@ -91,6 +107,54 @@ class TestLive(unittest.TestCase):
             (p/"龙虎榜逐股.csv").write_text("日期,口径\n2026-12-15,单日\n2026-12-15,累计\n")
             self.assertIsNone(analyst.board_summary(p,"2026-12-15"))
             self.assertIsNone(analyst.board_summary(p,"2026-12-14"))
+
+    def test_daily_ai_receives_fact_pool_and_returns_ai_selected_watchlist(self):
+        scenario=dict(逆向机会候选=[dict(场景="强势板块分歧后的回流观察")],
+                      一致性兑现风险=[],历史校准=[])
+        candidate=dict(代码="600001",名称="样例核心",当日涨幅=4.2,开盘涨幅=1.1,
+                       开盘至收盘=3.0,最高回撤=-1.3,盘面角色=["板块领涨"],
+                       板块关系=[dict(板块="样例主线",类别="主线",当前阶段="主升")],
+                       接力数据=[],其他线索=[])
+        market=dict(day="2026-12-18",time="15:00",sample="2026-12-18T15:00:05+08:00",
+                    auction=False,market=dict(cycle=54),wide=dict(share=57),
+                    context=dict(missing=[]),board=None,intradayReview=False)
+        reply={key:"按当前证据观察，等待下一交易日确认。" for key in analyst.FIELDS}
+        reply["预测方向"]="持平"
+        reply["重点观察清单"]=[dict(代码="600001",关注级别="重点",逻辑判断="核心和板块表现同步，需观察持续性。",
+            支持证据=["今日上涨 4.2%，板块处于主升"],反证与矛盾="高开后仍可能兑现。",
+            观察点="竞价后相对指数强弱和板块扩散。",撤销观察条件="跌回开盘下方且板块承接消失。")]
+        response=dict(model=analyst.DEFAULT_MODEL,
+                      choices=[dict(message=dict(content=json.dumps(reply,ensure_ascii=False)))])
+        records=[dict(issued="2026-12-17T17:40:00",reason="盘后",metric="情绪分数",
+                      prediction="持平",target="下一交易日收盘")]
+        with tempfile.TemporaryDirectory() as root,patch.dict("os.environ",{"CREDENTIALS_DIRECTORY":root}), \
+                patch.object(analyst,"summary",return_value={}), \
+                patch.object(analyst,"build_scenarios",return_value=scenario), \
+                patch.object(analyst,"build_candidate_pool",return_value=[candidate]), \
+                patch.object(analyst,"now",side_effect=[at("15:08","2026-12-18"),at("15:08","2026-12-18")]), \
+                patch.object(analyst,"relay",return_value=response) as relay:
+            (Path(root)/"relay").write_text("token-for-tests")
+            result=analyst.assess(market,"盘后测试",records,True)
+        payload=json.loads(relay.call_args.args[2]["messages"][1]["content"])
+        self.assertEqual(payload["反人性情景筛选"],scenario)
+        self.assertEqual(payload["候选个股池"],[candidate])
+        self.assertIn("反人性买卖点",result["text"])
+        self.assertIn("观察期判断逻辑",result["text"])
+        self.assertEqual(result["scenarioSignals"],scenario)
+        self.assertEqual(result["watchlist"][0]["名称"],"样例核心")
+        self.assertEqual(result["watchlist"][0]["板块与角色"],["板块领涨"])
+
+    def test_ai_watchlist_rejects_unknown_codes_and_uses_canonical_names(self):
+        pool=[dict(代码="000001",名称="平安样例",盘面角色=["主线领涨"],板块关系=[])]
+        rows=[dict(代码="1",逻辑判断="无效代码不应被接受。"),
+              dict(代码="000001",名称="模型编造名称",逻辑判断="代码必须使用行情源名称。",
+                   支持证据=["代码来自行情快照。"],反证与矛盾="目前可核验证据仍然有限。",
+                   观察点="等待明日验证。",撤销观察条件="若结构明显走坏则撤销。"),
+              dict(代码="999999",逻辑判断="候选池外的名称应被隐藏。")]
+        result=analyst.validate_watchlist(rows,pool)
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["名称"],"平安样例")
+        self.assertEqual(result[0]["代码"],"000001")
 
     def test_refresh_and_duplicate_submit(self):
         h=Mock(path="/state",headers={})

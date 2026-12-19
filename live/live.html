@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#113637">
 <title>老 A · 短线盘面</title>
 <script>window.firstState=fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)}).catch(()=>null)</script>
-<link rel="stylesheet" href="live.css?v=6">
+<link rel="stylesheet" href="live.css?v=8">
 
-<script defer src="live.js?v=8"></script>
+<script defer src="live.js?v=10"></script>
 <script defer src="compare.js?v=3"></script>
 </head>
 <body>
@@ -75,7 +75,7 @@
 <section id="sector"><div class="line"><h2>板块周期与卡位</h2><small>固定观察组 · 展开查看成员及卡位条件</small></div>
 <div id="outline"></div><div class="tabs" id="filters"></div><div id="themes"></div><div id="moreThemes"></div><div id="outside"></div></section>
 <div class="grid" id="risk"><section id="relay"></section><section id="gap"></section></div>
-<section id="ai"><div class="line"><h2>AI 深度研判</h2><small id="model"></small></div><div id="analysis"></div><div id="records"></div><details data-key="schedule"><summary>查看研判时间及触发规则</summary><p id="schedule"></p></details></section>
+<section id="ai"><div class="line"><h2>AI 深度研判</h2><small id="model"></small></div><div id="analysis"></div><div id="antiBias"></div><div id="records"></div><details data-key="schedule"><summary>查看研判时间及触发规则</summary><p id="schedule"></p></details></section>
 <section id="flow"></section>
 <section id="news"></section>
 <footer>行情与板块来自腾讯行情、东方财富，交易日按深交所日历。盘中数据有延迟，阶段和节点可能随行情变化。历史研究保留独立快照日期。<a href="#overview">回到盘面 ↑</a></footer>
